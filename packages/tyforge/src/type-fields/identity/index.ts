@@ -15,3 +15,8 @@ export type {
   TBusinessName,
   TBusinessNameFormatted,
 } from "./business-name.typefield";
+export { FPhoneNumber } from "./phone-number.typefield";
+export type {
+  TPhoneNumber,
+  TPhoneNumberFormatted,
+} from "./phone-number.typefield";

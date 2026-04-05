@@ -12,8 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [0.2.20] - 2026-04-01
 
+### Added
+- `FBankAccountType`: TypeField enum para tipo de conta bancária (checking, savings, salary, payment) com `OBankAccountType`
+- `FBoletoBarcode`: TypeField para código de barras de boleto bancário (44 dígitos com validação mod 11)
+- `FZipCode`: TypeField locale-aware para CEP/ZIP (BR: 8 dígitos, US: 5 ou 9 dígitos) com `formatted()` mascarado
+- `FPhoneNumber`: TypeField locale-aware para telefone/celular (BR: 10-11 dígitos, US: 10 dígitos) com `formatted()` mascarado
+- `FTransactionPassword`: TypeField para senha transacional/PIN bancário (4-8 dígitos, rejeita sequenciais e repetidos)
+
 ### Fixed
 - Sandbox: remove wrapper `script` do comando sandbox para corrigir resize do terminal (SIGWINCH não era propagado)
+
 
 ### Changed
 - `peerDependencies` e `devDependencies` atualizados para `tyforge@0.2.20`
