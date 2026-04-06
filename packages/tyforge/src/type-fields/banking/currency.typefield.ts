@@ -26,7 +26,7 @@ export class FCurrency extends FMoney {
     fieldPath = "Currency",
   ): Result<FCurrency, ExceptionValidation> {
     return FCurrency.create(
-      TypeField.normalizeFormInput(raw, "number"),
+      TypeField.normalizeFormInput(raw, "currency"),
       fieldPath,
     );
   }
@@ -36,7 +36,7 @@ export class FCurrency extends FMoney {
     fieldPath = "Currency",
   ): Result<FCurrency, ExceptionValidation> {
     return FCurrency.assign(
-      TypeField.normalizeFormInput(raw, "number"),
+      TypeField.normalizeFormInput(raw, "currency"),
       fieldPath,
     );
   }

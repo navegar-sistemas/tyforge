@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Full history at [docs/CHANGELOG](docs/docs/guia/CHANGELOG.md).
 
+## [0.2.21] - 2026-04-06
+
+### Added
+- `FMoney.formattedCurrency()`: formatação com símbolo de moeda via `Intl.NumberFormat` locale-aware — `"R$ 1.234,56"` (br), `"$1,234.56"` (us)
+- `TypeField.formatCurrency()`: método protegido para formatação monetária com cache de `Intl.NumberFormat`
+- `TypeField.formatDateLocale()`: método protegido para formatação de datas via `Intl.DateTimeFormat` com cache
+- `TypeField.normalizeFormInput("currency")`: novo target que limpa símbolos (`R$`, `$`) e separadores de milhar de inputs monetários
+- `FDate.formatted("display")`: formatação locale-aware de datas — `"25/03/2026"` (br), `"03/25/2026"` (us)
+- `FDate.formatted("display")` com hora: `"25/03/2026 14:30"` (br) para subclasses com `hasTime = true`
+- `FDate.formatted("data")`: mantém formato ISO para persistência/API
+- Prompt: `value-object-pattern.md` — padrão ValueObject (sem id, sem Repository, compõe Aggregates)
+
+### Changed
+- `FCurrency.formCreate()` / `formAssign()` usam target `"currency"` — aceitam input com símbolo e máscara (`"R$ 1.234,56"`)
+- `FDate.formatted()` agora é locale-aware por default (target `"display"`) em vez de retornar ISO
+- Prompts reorganizados em `react-native/`, `nestjs/`, `shared/`, `disclaimers/`
+- Prompt `form-validation-pattern.md` simplificado — DtoReq + validação por campo no blur, sem hooks customizados
+- `peerDependencies` e `devDependencies` atualizados para `tyforge@0.2.21`
+
 ## [0.2.20] - 2026-04-01
 
 ### Added
@@ -101,19 +120,5 @@ Full history at [docs/CHANGELOG](docs/docs/guia/CHANGELOG.md).
 
 ### Fixed
 - `CheckPublishReady` agora verifica TODOS os pacotes do monorepo (antes verificava apenas o core porque `find .` rodava do cwd `packages/tyforge`)
-
-## [0.2.8] - 2026-03-31
-
-### Fixed
-- `CheckPublishReady`: distingue npm offline (erro) de pacote não publicado (OK)
-- `CheckLint`: verifica se guard binary existe antes de executar
-- Guard: `no-console.rule.ts` referenciava path antigo `"lint/"` — corrigido para `"guard/"`
-
-### Removed
-- 3 browser stubs redundantes (`tyforge-config.browser`, `network-security.browser`, `service.base.browser`) — barrel principal já não importa `node:`
-- 3 entries mortos do `browser` field no `package.json` — mantém apenas `batch-parallel`
-
-### Changed
-- Documentação de `ToolNetworkSecurity` corrigida — não é chamado automaticamente, disponível via subpath para override
 
 
