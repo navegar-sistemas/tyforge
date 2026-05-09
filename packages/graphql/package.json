@@ -6,13 +6,18 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": { "import": "./dist/index.js", "types": "./dist/index.d.ts" }
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
   },
   "dependencies": {
     "graphql": "16.13.2",
     "graphql-request": "7.4.0"
   },
-  "peerDependencies": { "tyforge": "0.2.22" },
+  "peerDependencies": {
+    "tyforge": "0.2.22"
+  },
   "devDependencies": {
     "@types/node": "25.5.0",
     "tsdown": "0.22.0",
@@ -26,14 +31,22 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/**/*.test.ts"
   },
-  "files": ["dist", "README.md", "LICENSE"],
-  "publishConfig": { "access": "public" },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "license": "MIT",
   "author": "Navegar Sistemas",
   "repository": {
     "type": "git",
-    "url": "https://github.com/navegar-sistemas/tyforge",
+    "url": "git+https://github.com/navegar-sistemas/tyforge.git",
     "directory": "packages/graphql"
   },
-  "engines": { "node": ">=24" }
+  "engines": {
+    "node": ">=24"
+  }
 }

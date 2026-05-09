@@ -39,7 +39,7 @@
   "author": "Navegar Sistemas",
   "repository": {
     "type": "git",
-    "url": "https://github.com/navegar-sistemas/tyforge",
+    "url": "git+https://github.com/navegar-sistemas/tyforge.git",
     "directory": "packages/http"
   },
   "engines": {

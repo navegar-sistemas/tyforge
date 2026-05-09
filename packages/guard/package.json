@@ -6,7 +6,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "tyforge-guard": "./dist/index.js"
+    "tyforge-guard": "dist/index.js"
   },
   "peerDependencies": {
     "typescript": ">=5.0.0"
@@ -36,7 +36,7 @@
   "author": "Navegar Sistemas",
   "repository": {
     "type": "git",
-    "url": "https://github.com/navegar-sistemas/tyforge",
+    "url": "git+https://github.com/navegar-sistemas/tyforge.git",
     "directory": "packages/guard"
   },
   "engines": {

@@ -23,7 +23,7 @@
   "homepage": "https://navegarsistemas.com.br/opensource/tyforge/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/navegar-sistemas/tyforge",
+    "url": "git+https://github.com/navegar-sistemas/tyforge.git",
     "directory": "packages/tyforge"
   },
   "bugs": {
