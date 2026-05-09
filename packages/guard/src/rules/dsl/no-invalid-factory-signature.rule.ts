@@ -52,7 +52,8 @@ export class NoInvalidFactorySignatureRule extends AstRule {
         AstAnalyzer.extendsFrom(context.checker, node, "IntegrationEvent");
       if (isEvent) return;
 
-      // ValueObjects extending ClassDomainModels that have both create AND assign → schema type
+      // ValueObjects extending ClassDomainModels that have
+      // both create AND assign → schema type
       const isClassDomainModel = AstAnalyzer.extendsFrom(
         context.checker,
         node,

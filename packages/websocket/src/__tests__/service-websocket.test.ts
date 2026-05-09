@@ -190,7 +190,7 @@ describe("ServiceWebSocket — connection", () => {
     assert.equal(result.error.code, "WS_CONNECTION_FAILED");
   });
 
-  it("returns CONNECTION_TIMEOUT when socket does not open in time", async () => {
+  it("returns CONNECTION_TIMEOUT when socket does not open", async () => {
     globalThis.WebSocket = createMockWebSocketClass(
       "timeout",
     ) as unknown as typeof WebSocket;
@@ -267,7 +267,8 @@ describe("ServiceWebSocket — authentication", () => {
       authenticated: FBoolean.createOrThrow(true),
     });
     assertSuccess(result);
-    // Auth headers are passed to WebSocket constructor — verified via successful connection
+    // Auth headers are passed to WebSocket constructor
+    // — verified via successful connection
   });
 
   it("returns AUTH_FAILED when getAuthHeaders fails", async () => {
@@ -521,7 +522,7 @@ describe("ServiceWebSocket — message handling", () => {
     globalThis.WebSocket = originalWebSocket;
   });
 
-  it("sanitizes incoming message data against prototype pollution", async () => {
+  it("sanitizes message data against prototype pollution", async () => {
     await service.testConnect();
     const received: Record<string, unknown>[] = [];
     service.testSubscribe(FString.createOrThrow("data"), (data) =>
@@ -529,7 +530,8 @@ describe("ServiceWebSocket — message handling", () => {
     );
 
     assert.ok(mockSocketInstance !== null);
-    // Manually constructed JSON to ensure __proto__ appears as an own property after parsing
+    // Manually constructed JSON to ensure __proto__
+    // appears as an own property after parsing
     const rawJson =
       '{"event":"data","data":{"name":"test","__proto__":{"admin":true}}}';
     mockSocketInstance.simulateMessage(rawJson);

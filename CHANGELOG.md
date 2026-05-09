@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Full history at [docs/CHANGELOG](docs/docs/guia/CHANGELOG.md).
 
+## [0.2.22] - 2026-05-09
+
+### Security
+- `uuid` atualizado de `13.0.0` para `13.0.2` para resolver [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq) (moderate) — buffer bounds check em `v3`/`v5`/`v6` quando `buf` é fornecido. TyForge usa apenas `v4`/`v7`/`validate`/`version` (não afetadas em runtime), mas o pin exato propagava o package vulnerável para consumers via `npm audit`
+- `tsdown` atualizado de `0.21.6` para `0.22.0` em todos os pacotes — traz `defu@^6.1.7` patched que resolve [GHSA-737v-mqg7-c878](https://github.com/advisories/GHSA-737v-mqg7-c878) (high, prototype pollution em devDep transitiva, build-time only)
+
+### Changed
+- `service-graphql.base.ts`: substitui literal `500` por `OHttpStatus.INTERNAL_SERVER_ERROR` (regra `no-magic-http-status`)
+- Comentários e nomes de teste acima de 80 colunas reformatados em `@tyforge/http`, `@tyforge/graphql`, `@tyforge/websocket` e `@tyforge/guard`
+- `@tyforge/graphql` (`0.2.7`), `@tyforge/http` (`0.1.18`), `@tyforge/websocket` (`0.1.18`), `@tyforge/guard` (`0.1.13`): bump de versão para publicação
+- `peerDependencies` e `devDependencies` atualizados para `tyforge@0.2.22`
+
 ## [0.2.21] - 2026-04-06
 
 ### Added
@@ -115,10 +127,4 @@ Full history at [docs/CHANGELOG](docs/docs/guia/CHANGELOG.md).
 
 ### Fixed
 - `@tyforge/graphql`: double-serialization de variáveis — objetos complexos eram stringificados duas vezes via `Record<string, FString>` + `unwrapStringMap()`
-
-## [0.2.9] - 2026-03-31
-
-### Fixed
-- `CheckPublishReady` agora verifica TODOS os pacotes do monorepo (antes verificava apenas o core porque `find .` rodava do cwd `packages/tyforge`)
-
 

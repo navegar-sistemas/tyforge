@@ -4,7 +4,8 @@ import { TypeGuard, ToolHeaderSecurity } from "tyforge/tools";
 import { FString } from "tyforge/type-fields";
 import { ExceptionWebSocket } from "./exception-websocket";
 
-// Prototype pollution vectors — must be stripped from user-supplied message data
+// Prototype pollution vectors — must be stripped from user-supplied
+// message data
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_SANITIZE_DEPTH = 50;
 

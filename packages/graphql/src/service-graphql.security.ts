@@ -4,7 +4,8 @@ import { TypeGuard } from "tyforge/tools";
 import type { FGraphQLDocument } from "tyforge/type-fields";
 import { ExceptionGraphQL } from "./exception-graphql";
 
-// Detects GraphQL introspection fields (__schema, __type) to block schema exposure
+// Detects GraphQL introspection fields (__schema, __type)
+// to block schema exposure
 const INTROSPECTION_REGEX = /\b(__schema|__type)\b/;
 // Prototype pollution vectors — must be stripped from user-supplied variables
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);

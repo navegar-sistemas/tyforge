@@ -131,7 +131,8 @@ export abstract class ServiceWebSocket extends ServiceBase {
     return new Promise((resolve) => {
       try {
         // Node.js (>=22) WebSocket supports { headers } in constructor options.
-        // Reflect.construct avoids type cast since lib.dom.d.ts lacks the Node.js signature.
+        // Reflect.construct avoids type cast since
+        // lib.dom.d.ts lacks the Node.js signature.
         const constructorArgs: unknown[] =
           Object.keys(headers).length > 0 ? [url, { headers }] : [url];
         this.socket = Reflect.construct(WebSocket, constructorArgs);
@@ -221,7 +222,8 @@ export abstract class ServiceWebSocket extends ServiceBase {
         }
       }
     } catch {
-      // Unparseable messages are silently dropped — consistent with WebSocket spec behavior
+      // Unparseable messages are silently dropped
+      // — consistent with WebSocket spec behavior
     }
   }
 
@@ -231,7 +233,8 @@ export abstract class ServiceWebSocket extends ServiceBase {
       BASE_RECONNECT_DELAY_MS * Math.pow(2, this.reconnectAttempts - 1),
       MAX_RECONNECT_DELAY_MS,
     );
-    // Jitter: randomize between 50-100% of base delay to prevent thundering herd
+    // Jitter: randomize between 50-100% of base delay
+    // to prevent thundering herd
     const delay = Math.floor(baseDelay * (0.5 + Math.random() * 0.5));
 
     setTimeout(() => {
