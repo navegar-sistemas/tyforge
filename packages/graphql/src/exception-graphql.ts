@@ -143,7 +143,7 @@ export class ExceptionGraphQL extends Exceptions {
       {
         type: "graphql/invalid-response",
         title: "GraphQL Invalid Response",
-        detail: `Operation "${operationName}" returned null data without errors.`,
+        detail: `Operation "${operationName}" returned null without errors.`,
         status: OHttpStatus.BAD_GATEWAY,
         code: "GRAPHQL_INVALID_RESPONSE",
         retriable: false,

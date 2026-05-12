@@ -1,6 +1,6 @@
 {
   "name": "tyforge",
-  "version": "0.2.20",
+  "version": "0.2.22",
   "description": "Type-safe schema validation, Result pattern, and DDD building blocks for TypeScript",
   "keywords": [
     "typescript",
@@ -23,7 +23,7 @@
   "homepage": "https://navegarsistemas.com.br/opensource/tyforge/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/navegar-sistemas/tyforge",
+    "url": "git+https://github.com/navegar-sistemas/tyforge.git",
     "directory": "packages/tyforge"
   },
   "bugs": {
@@ -100,11 +100,11 @@
     "precommit": "tsx src/pre-commit/index.ts"
   },
   "dependencies": {
-    "uuid": "13.0.0"
+    "uuid": "13.0.2"
   },
   "devDependencies": {
     "@types/node": "25.5.0",
-    "tsdown": "0.21.6",
+    "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "6.0.2"
   },

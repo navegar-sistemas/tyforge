@@ -1,4 +1,5 @@
 import { GraphQLClient, ClientError } from "graphql-request";
+import { OHttpStatus } from "tyforge";
 import { ok, err, isFailure } from "tyforge/result";
 import { ServiceBase } from "tyforge/infrastructure/service-base";
 import { ToolHeaderSecurity } from "tyforge/tools";
@@ -141,7 +142,7 @@ export abstract class ServiceGraphQL extends ServiceBase {
               );
         }
 
-        if (e.response.status >= 500) {
+        if (e.response.status >= OHttpStatus.INTERNAL_SERVER_ERROR) {
           return err(ExceptionGraphQL.networkError());
         }
 

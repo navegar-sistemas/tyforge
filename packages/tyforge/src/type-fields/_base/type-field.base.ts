@@ -20,6 +20,11 @@ const LOCALE_INTL_DATA: Record<TLocaleData, string> = {
   br: "pt-BR",
 };
 
+const LOCALE_CURRENCY: Record<TLocaleDisplay, string> = {
+  us: "USD",
+  br: "BRL",
+};
+
 const enumValuesCache = new WeakMap<object, unknown[]>();
 
 function getCachedEnumValues(enumObj: object): unknown[] {
@@ -102,6 +107,51 @@ export abstract class TypeField<TPrimitive, TFormatted = TPrimitive> {
     return formatter.format(value);
   }
 
+  private static currencyFormatterCache = new Map<string, Intl.NumberFormat>();
+
+  protected static formatCurrency(
+    value: number,
+    target: TFormatTarget = "display",
+  ): string {
+    const locale =
+      target === "data"
+        ? LOCALE_INTL_DATA[TypeField.localeData]
+        : LOCALE_INTL_DISPLAY[TypeField.localeDisplay];
+    const currency = LOCALE_CURRENCY[TypeField.localeDisplay];
+    const key = `${target}:${locale}:${currency}`;
+    let formatter = TypeField.currencyFormatterCache.get(key);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      TypeField.currencyFormatterCache.set(key, formatter);
+    }
+    return formatter.format(value);
+  }
+
+  private static dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+  protected static formatDateLocale(
+    value: Date,
+    options: Intl.DateTimeFormatOptions,
+    target: TFormatTarget = "display",
+  ): string {
+    const locale =
+      target === "data"
+        ? LOCALE_INTL_DATA[TypeField.localeData]
+        : LOCALE_INTL_DISPLAY[TypeField.localeDisplay];
+    const key = `${target}:${locale}:${JSON.stringify(options)}`;
+    let formatter = TypeField.dateFormatterCache.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale, options);
+      TypeField.dateFormatterCache.set(key, formatter);
+    }
+    return formatter.format(value);
+  }
+
   // Progressive mask: applies separators only when enough digits exist.
   // Pattern example: [3, ".", 3, ".", 3, "-", 2] for CPF (XXX.XXX.XXX-XX).
   protected static applyMask(
@@ -129,10 +179,21 @@ export abstract class TypeField<TPrimitive, TFormatted = TPrimitive> {
   // Supports locale decimal separators: "10,50" → 10.50 (comma → dot).
   private static readonly FORM_NUMBER_REGEX = /^-?\d+([.,]\d+)?$/;
 
+  private static readonly CURRENCY_STRIP_REGEX = /[^0-9,.\-]/g;
+
   static normalizeFormInput(value: unknown, targetType: string): unknown {
     if (typeof value !== "string") return value;
     const trimmed = value.trim();
     switch (targetType) {
+      case "currency": {
+        if (trimmed === "") return trimmed;
+        const stripped = trimmed
+          .replace(TypeField.CURRENCY_STRIP_REGEX, "")
+          .replace(/\.(?=.*[.,])/g, "")
+          .replace(",", ".");
+        const n = Number(stripped);
+        return isNaN(n) ? trimmed : n;
+      }
       case "number": {
         if (trimmed === "") return trimmed;
         if (!TypeField.FORM_NUMBER_REGEX.test(trimmed)) return trimmed;

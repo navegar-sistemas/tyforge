@@ -6,6 +6,10 @@ services:
     volumes:
       - .:/workspace
       - sandbox_deps:/workspace/node_modules
+      - ./Dockerfile.sandbox:/workspace/Dockerfile.sandbox:ro
+      - ./Dockerfile.sandbox.override:/workspace/Dockerfile.sandbox.override:ro
+      - ./docker-compose.sandbox.yml:/workspace/docker-compose.sandbox.yml:ro
+      - ./docker-compose.override.yml:/workspace/docker-compose.override.yml:ro
     stdin_open: true
     tty: true
     deploy:

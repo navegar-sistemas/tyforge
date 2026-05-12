@@ -33,3 +33,8 @@ export type {
   TPasswordFormatted,
   IPasswordStrength,
 } from "./password.typefield";
+export { FTransactionPassword } from "./transaction-password.typefield";
+export type {
+  TTransactionPassword,
+  TTransactionPasswordFormatted,
+} from "./transaction-password.typefield";

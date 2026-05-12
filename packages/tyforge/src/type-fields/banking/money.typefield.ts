@@ -199,9 +199,16 @@ export class FMoney extends TypeField<TMoney, TMoneyFormatted> {
   override formatted(target: TFormatTarget = "display"): TMoneyFormatted {
     return TypeField.formatNumber(
       this.toDecimal(),
-      { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+      {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      },
       target,
     );
+  }
+
+  formattedCurrency(target: TFormatTarget = "display"): TMoneyFormatted {
+    return TypeField.formatCurrency(this.toDecimal(), target);
   }
 
   override getDescription(): string {

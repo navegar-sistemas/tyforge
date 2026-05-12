@@ -100,7 +100,8 @@ export abstract class ServiceHttp extends ServiceBase {
         ? setTimeout(() => controller.abort(), timeoutMs)
         : undefined;
 
-    // DNS rebinding protection: resolve hostname and validate against private ranges
+    // DNS rebinding protection: resolve hostname
+    // and validate against private ranges
     const dnsValid = await this.validateEndpointDns();
     if (!dnsValid) {
       return err(ExceptionHttp.unsafeEndpoint());

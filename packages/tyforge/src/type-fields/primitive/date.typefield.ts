@@ -2,7 +2,11 @@ import { ExceptionValidation } from "@tyforge/exceptions/validation.exception";
 import { Result, ok, err, isFailure, OK_TRUE } from "@tyforge/result/result";
 import { ToolFormattingDateISO8601 } from "@tyforge/tools/formatting/date/date-formatting.tool";
 import { ToolParse } from "@tyforge/tools/parse/parse.tool";
-import { TypeField, TValidationLevel } from "../_base/type-field.base";
+import {
+  TypeField,
+  TValidationLevel,
+  TFormatTarget,
+} from "../_base/type-field.base";
 import { ITypeFieldConfig } from "../_base/type-field.config";
 
 export type TDate = Date;
@@ -23,8 +27,9 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
     super(value, fieldPath);
   }
 
-  /** Must be implemented by subclasses using ToolFormattingDateISO8601 */
   protected abstract formatValue(date: Date): string;
+
+  protected abstract readonly hasTime: boolean;
 
   override toString(): string {
     return this.formatValue(this.getValue());
@@ -35,8 +40,24 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
   override getShortDescription(): string {
     return this.toString();
   }
-  override formatted(): TfDate {
-    return this.toString();
+
+  override formatted(target: TFormatTarget = "display"): TfDate {
+    if (target === "data") return this.toString();
+    const d = this.getValue();
+    if (this.hasTime) {
+      return TypeField.formatDateLocale(d, {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return TypeField.formatDateLocale(d, {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
   }
 }
 
@@ -50,6 +71,7 @@ const DATE_CONFIG_SERIALIZE: ITypeFieldConfig<TDate> = {
 
 export class FDateTimeISOZMillis extends FDate {
   override readonly typeInference = "FDateTimeISOZMillis";
+  protected readonly hasTime = true;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;
@@ -142,6 +164,7 @@ export class FDateTimeISOZMillis extends FDate {
 // ============================================================================
 export class FDateISODate extends FDate {
   override readonly typeInference = "FDateISODate";
+  protected readonly hasTime = false;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;
@@ -227,6 +250,7 @@ export class FDateISODate extends FDate {
 // ============================================================================
 export class FDateTimeISOZ extends FDate {
   override readonly typeInference = "FDateTimeISOZ";
+  protected readonly hasTime = true;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;
@@ -313,6 +337,7 @@ export class FDateTimeISOZ extends FDate {
 // ============================================================================
 export class FDateISOCompact extends FDate {
   override readonly typeInference = "FDateISOCompact";
+  protected readonly hasTime = false;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;
@@ -395,6 +420,7 @@ export class FDateISOCompact extends FDate {
 // ============================================================================
 export class FDateTimeISOCompact extends FDate {
   override readonly typeInference = "FDateTimeISOCompact";
+  protected readonly hasTime = true;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;
@@ -477,6 +503,7 @@ export class FDateTimeISOCompact extends FDate {
 // ============================================================================
 export class FDateTimeISOFullCompact extends FDate {
   override readonly typeInference = "FDateTimeISOFullCompact";
+  protected readonly hasTime = true;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;

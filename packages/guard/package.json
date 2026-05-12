@@ -1,22 +1,22 @@
 {
   "name": "@tyforge/guard",
-  "version": "0.1.11",
+  "version": "0.1.13",
   "description": "Static analysis for TyForge conventions, architecture rules, and DSL enforcement",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "tyforge-guard": "./dist/index.js"
+    "tyforge-guard": "dist/index.js"
   },
   "peerDependencies": {
     "typescript": ">=5.0.0"
   },
   "devDependencies": {
     "@types/node": "25.5.0",
-    "tsdown": "0.21.6",
+    "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "6.0.2",
-    "tyforge": "0.2.20"
+    "tyforge": "0.2.22"
   },
   "scripts": {
     "build": "tsdown",
@@ -36,7 +36,7 @@
   "author": "Navegar Sistemas",
   "repository": {
     "type": "git",
-    "url": "https://github.com/navegar-sistemas/tyforge",
+    "url": "git+https://github.com/navegar-sistemas/tyforge.git",
     "directory": "packages/guard"
   },
   "engines": {
