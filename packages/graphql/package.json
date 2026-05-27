@@ -12,18 +12,18 @@
     }
   },
   "dependencies": {
-    "graphql": "16.13.2",
-    "graphql-request": "7.4.0"
+    "graphql": "^16.13.2",
+    "graphql-request": "^7.4.0"
   },
   "peerDependencies": {
-    "tyforge": "0.2.22"
+    "tyforge": "^0.2.22"
   },
   "devDependencies": {
     "@types/node": "25.5.0",
     "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "6.0.2",
-    "tyforge": "0.2.22"
+    "tyforge": "^0.2.22"
   },
   "scripts": {
     "build": "tsdown",

@@ -1,14 +1,10 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { Check } from "../check.base";
 import { TypeGuard } from "@tyforge/tools/type_guard";
+import { loadTyForgeConfig } from "@tyforge/config/tyforge-config";
 
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../..",
-);
 const RANGE_REGEX = /^[\^~>=<*x|]/;
 
 function isInternalDep(name: string): boolean {
@@ -44,6 +40,54 @@ function isValidIncrement(published: string, local: string): boolean {
   return false;
 }
 
+function compareSemver(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] > b[i]) return 1;
+    if (a[i] < b[i]) return -1;
+  }
+  return 0;
+}
+
+// Whether `local` satisfies the npm `range` declared by a dependent package.
+// Supports exact, caret (^), tilde (~) and >=. Caret follows npm's "lock
+// leftmost non-zero segment" rule (^0.2.3 → >=0.2.3 <0.3.0). Returns:
+//   - boolean — whether `local` satisfies a recognized range
+//   - null    — `range` is not a recognized format (caller should flag it)
+// A non-parseable `local` returns true (cannot evaluate — does not block).
+export function satisfiesRange(local: string, range: string): boolean | null {
+  const loc = parseSemver(local);
+  if (!loc) return true;
+  const trimmed = range.trim();
+
+  if (trimmed.startsWith(">=")) {
+    const base = parseSemver(trimmed.slice(2).trim());
+    return base ? compareSemver(loc, base) >= 0 : null;
+  }
+
+  if (trimmed.startsWith("^")) {
+    const base = parseSemver(trimmed.slice(1).trim());
+    if (!base) return null;
+    if (compareSemver(loc, base) < 0) return false;
+    const [maj, min, pat] = base;
+    if (maj > 0) return loc[0] === maj;
+    if (min > 0) return loc[0] === 0 && loc[1] === min;
+    return loc[0] === 0 && loc[1] === 0 && loc[2] === pat;
+  }
+
+  if (trimmed.startsWith("~")) {
+    const base = parseSemver(trimmed.slice(1).trim());
+    if (!base) return null;
+    if (compareSemver(loc, base) < 0) return false;
+    return loc[0] === base[0] && loc[1] === base[1];
+  }
+
+  const exact = parseSemver(trimmed);
+  return exact ? compareSemver(loc, exact) === 0 : null;
+}
+
 interface IInternalDep {
   readonly name: string;
   readonly version: string;
@@ -55,6 +99,14 @@ export class CheckPublishReady extends Check {
   }
 
   async run() {
+    const config = loadTyForgeConfig(
+      path.join(this.repoRoot(), "tyforge.config.json"),
+    );
+    if (this.getCurrentBranch() !== config.publish.releaseBranch) {
+      return this.pass(["skipped: not on the release branch"]);
+    }
+
+    const strict = config.pinning.strict;
     const details: string[] = [];
     const packageFiles = this.findAllWorkspacePackageJsons();
 
@@ -157,15 +209,28 @@ export class CheckPublishReady extends Check {
       for (const dep of pkg.internalDeps) {
         const expectedVersion = internalVersions.get(dep.name);
         if (!expectedVersion) continue;
-        if (dep.version !== expectedVersion) {
-          details.push(
-            `${pkg.name} depends on ${dep.name}@${dep.version} but local is ${expectedVersion}`,
-          );
-        }
-        if (RANGE_REGEX.test(dep.version)) {
-          details.push(
-            `${pkg.name} has unpinned internal dep ${dep.name}@${dep.version} — must be exact version`,
-          );
+        if (strict) {
+          if (dep.version !== expectedVersion) {
+            details.push(
+              `${pkg.name} depends on ${dep.name}@${dep.version} but local is ${expectedVersion}`,
+            );
+          }
+          if (RANGE_REGEX.test(dep.version)) {
+            details.push(
+              `${pkg.name} has unpinned internal dep ${dep.name}@${dep.version} — must be exact version (pinning.strict)`,
+            );
+          }
+        } else {
+          const verdict = satisfiesRange(expectedVersion, dep.version);
+          if (verdict === null) {
+            details.push(
+              `${pkg.name}: unrecognized range for internal dep ${dep.name}@${dep.version}`,
+            );
+          } else if (!verdict) {
+            details.push(
+              `${pkg.name} depends on ${dep.name}@${dep.version} which does not satisfy local ${expectedVersion}`,
+            );
+          }
         }
       }
     }
@@ -174,8 +239,21 @@ export class CheckPublishReady extends Check {
     return this.pass();
   }
 
+  private getCurrentBranch(): string {
+    try {
+      return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+        cwd: this.repoRoot(),
+        encoding: "utf-8",
+        timeout: 5000,
+        stdio: "pipe",
+      }).trim();
+    } catch {
+      return "";
+    }
+  }
+
   private findAllWorkspacePackageJsons(): string[] {
-    const packagesDir = path.join(ROOT, "packages");
+    const packagesDir = path.join(this.repoRoot(), "packages");
     const results: string[] = [];
     try {
       const entries = fs.readdirSync(packagesDir);

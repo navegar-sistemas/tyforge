@@ -1,12 +1,5 @@
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { Check } from "../check.base";
-
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../..",
-);
 
 export class CheckTests extends Check {
   constructor() {
@@ -15,7 +8,7 @@ export class CheckTests extends Check {
 
   async run() {
     const result = spawnSync("npm", ["run", "test"], {
-      cwd: ROOT,
+      cwd: this.repoRoot(),
       encoding: "utf-8",
       timeout: 180000,
       env: { ...process.env, NODE_OPTIONS: "" },

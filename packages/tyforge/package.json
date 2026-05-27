@@ -100,7 +100,7 @@
     "precommit": "tsx src/pre-commit/index.ts"
   },
   "dependencies": {
-    "uuid": "13.0.2"
+    "uuid": "^13.0.2"
   },
   "devDependencies": {
     "@types/node": "25.5.0",

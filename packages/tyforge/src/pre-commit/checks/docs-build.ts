@@ -1,12 +1,6 @@
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { Check } from "../check.base";
-
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../..",
-);
 
 export class CheckDocsBuild extends Check {
   constructor() {
@@ -16,7 +10,7 @@ export class CheckDocsBuild extends Check {
   async run() {
     try {
       execFileSync("npm", ["run", "build"], {
-        cwd: path.join(ROOT, "docs"),
+        cwd: path.join(this.repoRoot(), "docs"),
         stdio: "pipe",
         encoding: "utf-8",
         timeout: 120000,

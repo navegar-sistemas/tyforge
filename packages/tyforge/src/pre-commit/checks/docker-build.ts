@@ -1,12 +1,5 @@
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { Check } from "../check.base";
-
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../..",
-);
 
 export class CheckDockerBuild extends Check {
   constructor() {
@@ -23,7 +16,12 @@ export class CheckDockerBuild extends Check {
       execFileSync(
         "docker",
         ["build", "-f", "docs/Dockerfile", "docs/", "--quiet"],
-        { cwd: ROOT, stdio: "pipe", encoding: "utf-8", timeout: 300000 },
+        {
+          cwd: this.repoRoot(),
+          stdio: "pipe",
+          encoding: "utf-8",
+          timeout: 300000,
+        },
       );
       return this.pass();
     } catch (e) {

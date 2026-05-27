@@ -16,7 +16,7 @@
     "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "6.0.2",
-    "tyforge": "0.2.22"
+    "tyforge": "^0.2.22"
   },
   "scripts": {
     "build": "tsdown",
