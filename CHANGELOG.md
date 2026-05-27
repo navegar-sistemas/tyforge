@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Full history at [docs/CHANGELOG](docs/docs/guia/CHANGELOG.md).
 
+## [0.3.0] - 2026-05-27
+
+### Added
+- `pinning.strict` no `tyforge.config.json` — opt-in para reativar a pinagem exata universal (`CheckVersions` rejeita ranges; `CheckPublishReady` exige versão exata nas deps internas)
+- `publish.releaseBranch` no `tyforge.config.json` — define a branch onde o `CheckPublishReady` valida publish-readiness (default `"main"`)
+
+### Changed
+- Política de pinagem alinhada ao modelo lib-padrão: `dependencies` (runtime) e `peerDependencies` usam caret (`^`); `devDependencies` de build seguem exatas, com o `package-lock.json` como fonte de reprodutibilidade
+- `peerDependencies` internas (`@tyforge/* → tyforge`) usam `^` — quebra a cascata de re-publicação a cada patch do core
+- `CheckVersions`: verificação de pinagem agora é condicional a `pinning.strict` (default `false`, ranges permitidos)
+- `CheckPublishReady`: roda apenas na branch de release (`publish.releaseBranch`); valida deps internas por satisfação de range em vez de igualdade exata
+- Raiz do monorepo resolvida em `Check.repoRoot()` (busca por `package.json` com `workspaces`) — elimina os caminhos relativos `../../../../..` frágeis
+- `@tyforge/http` (`0.1.19`), `@tyforge/graphql` (`0.2.8`), `@tyforge/websocket` (`0.1.19`), `@tyforge/guard` (`0.1.14`): bump de versão para publicação
+- `peerDependencies` e `devDependencies` atualizados para `tyforge@^0.3.0`
+
 ## [0.2.22] - 2026-05-09
 
 ### Security
@@ -112,19 +127,4 @@ Full history at [docs/CHANGELOG](docs/docs/guia/CHANGELOG.md).
 - `CheckPublishReady`: validação expandida para todos os pacotes internos do monorepo — verifica consistência de versão e pinagem de qualquer dependência `tyforge` ou `@tyforge/*` entre pacotes (antes verificava apenas `tyforge` core)
 - `CheckPublishReady`: removido `as` cast no catch — usa `extractError()` da classe base
 - `peerDependencies` e `devDependencies` atualizados para `tyforge@0.2.14`
-
-## [0.2.13] - 2026-03-31
-
-### Changed
-- `@tyforge/graphql` (`0.2.0`): transport layer migrado para `graphql-request` (v7.4.0) — substitui implementação manual com fetch
-- `@tyforge/graphql` (`0.2.0`): `DtoGraphQLRequest.variables` alterado de `Record<string, FString>` para `FJson` — corrige double-serialization de variáveis complexas
-- `@tyforge/graphql` (`0.2.0`): null-data guard — retorna `invalidResponse` quando `data` é `null`/`undefined` sem erros GraphQL
-- `@tyforge/graphql` (`0.2.0`): HTTP 5xx em `ClientError` mapeado para `networkError` (antes era `invalidResponse`)
-- `@tyforge/graphql` (`0.2.0`): erro GraphQL `IGraphQLError` mapeado via `.map()` em vez de type predicate — compatível com `GraphQLError` do pacote `graphql`
-- Pre-commit: `CheckPublishReady` movido para posição 3 (após typecheck e tests, antes de lint)
-- `@tyforge/http` (`0.1.11`), `@tyforge/websocket` (`0.1.11`), `@tyforge/guard` (`0.1.6`): bump de versão para publicação
-- `peerDependencies` e `devDependencies` atualizados para `tyforge@0.2.13`
-
-### Fixed
-- `@tyforge/graphql`: double-serialization de variáveis — objetos complexos eram stringificados duas vezes via `Record<string, FString>` + `unwrapStringMap()`
 

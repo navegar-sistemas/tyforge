@@ -29,45 +29,53 @@ O formato de versão segue o padrão `MAJOR.MINOR.PATCH`:
 
 ## Pinagem de dependências
 
-Todas as dependências em `dependencies` e `devDependencies` devem ser **pinadas** — versão exata, sem prefixo `^` ou `~`.
+O TyForge segue o **modelo lib-padrão**: o `package.json` publicado usa ranges (`^`) e o `package-lock.json` commitado é a fonte de reprodutibilidade de build.
+
+- **`dependencies` (runtime)** e **`peerDependencies`** — usam caret (`^`). Como o TyForge é publicado no npm, ranges permitem que consumidores deduplicam a árvore de dependências e recebam patches transitivos (ex: correções de segurança em `uuid`). Pinar exato numa lib publicada trava a árvore de deps do consumidor e gera conflitos de peer dependency.
+- **`devDependencies` de build** (`tsdown`, `tsx`, `typescript`, `@types/node`) — mantidas em versão exata: não afetam consumidores e o lockfile garante builds reprodutíveis.
+- **Dependências internas (`tyforge`, `@tyforge/*`)** — sempre `^`, **inclusive quando aparecem em `devDependencies`**, para não reintroduzir a cascata de re-bump dos pacotes complementares a cada versão do core.
 
 ```json
 {
   "dependencies": {
-    "uuid": "11.1.0"
+    "uuid": "^13.0.2"
+  },
+  "peerDependencies": {
+    "tyforge": "^0.2.22"
   },
   "devDependencies": {
-    "typescript": "5.8.2"
+    "typescript": "6.0.2"
   }
 }
 ```
 
-### Exceção: peerDependencies
+### Modo estrito (opt-in)
 
-`peerDependencies` usam range com `^` para permitir flexibilidade ao consumidor:
+Projetos que exigem pinagem exata universal podem ativar via `tyforge.config.json`:
 
 ```json
 {
-  "peerDependencies": {
-    "tyforge": "^0.2.0"
-  }
+  "pinning": { "strict": true }
 }
 ```
 
+Com `pinning.strict: true`, o `CheckVersions` volta a rejeitar qualquer `^`/`~`/`*` e o `CheckPublishReady` exige versão exata idêntica nas dependências internas. O default é `false` (modelo lib-padrão).
+
 ### Justificativa
 
-- **Reprodutibilidade** — builds idênticos em qualquer máquina, sem surpresas de versão
-- **Segurança** — atualizações de dependências são intencionais e revisadas, nunca automáticas
-- **Estabilidade** — elimina quebras causadas por minor/patch releases de terceiros
+- **Compatibilidade do consumidor** — ranges `^` em deps de runtime e peer evitam travar a árvore de dependências de quem instala o TyForge e permitem absorver patches de segurança transitivos
+- **Reprodutibilidade** — garantida pelo `package-lock.json` commitado, não pela pinagem manual no `package.json`
+- **Segurança** — `npm audit` bloqueia commits com vulnerabilidades conhecidas; o modo estrito continua disponível para quem precisa de pinagem exata
 
 ## Pre-commit
 
 O hook de pre-commit inclui verificações automáticas de versionamento:
 
-- **CheckVersions** — verifica que todas as dependências estão pinadas (sem `^` ou `~`). Rejeita commits que introduzam versões não pinadas.
+- **CheckVersions** — quando `pinning.strict: true`, verifica que todas as dependências estão pinadas (sem `^`/`~`/`*`) e rejeita versões não pinadas. No default (`strict: false`), ranges são permitidos.
+- **CheckPublishReady** — roda apenas na branch de release (configurável via `publish.releaseBranch` no `tyforge.config.json`, default `main`): valida versão inédita no npm, incremento SemVer válido, e que as dependências internas (`@tyforge/*`) satisfazem a versão local do core.
 - **npm audit** — executa auditoria de segurança e bloqueia commits quando vulnerabilidades conhecidas são detectadas.
 
-Essas verificações rodam automaticamente a cada commit via Husky e não podem ser suprimidas.
+Essas verificações rodam automaticamente a cada commit via Husky.
 
 ## Pacotes complementares
 
@@ -78,6 +86,8 @@ O TyForge é organizado em pacotes independentes:
 | `tyforge` | Core — schemas, TypeFields, domain models, result |
 | `@tyforge/http` | Cliente HTTP type-safe |
 | `@tyforge/graphql` | Cliente GraphQL type-safe |
+| `@tyforge/websocket` | Cliente WebSocket type-safe |
+| `@tyforge/guard` | Linter de padrões (análise estática) |
 
 ### Versionamento independente
 

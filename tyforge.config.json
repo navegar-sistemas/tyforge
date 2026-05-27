@@ -5,6 +5,12 @@
       "assign": "type"
     }
   },
+  "pinning": {
+    "strict": false
+  },
+  "publish": {
+    "releaseBranch": "main"
+  },
   "lint": {
     "root": "src",
     "strict": true,

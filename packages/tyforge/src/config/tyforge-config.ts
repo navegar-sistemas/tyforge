@@ -33,6 +33,12 @@ export interface ITyForgeConfig {
       assign?: TValidationLevel;
     };
   };
+  pinning?: {
+    strict?: boolean;
+  };
+  publish?: {
+    releaseBranch?: string;
+  };
   lint?: ILintConfigSection;
 }
 
@@ -42,6 +48,12 @@ export interface IResolvedTyForgeConfig {
       create: TValidationLevel;
       assign: TValidationLevel;
     };
+  };
+  pinning: {
+    strict: boolean;
+  };
+  publish: {
+    releaseBranch: string;
   };
   lint?: Record<string, unknown>;
 }
@@ -55,8 +67,12 @@ const PATH_TRAVERSAL_REGEX = /(?:^|[/\\])\.\.(?:[/\\]|$)/;
 const NULL_BYTE_REGEX = /\0/;
 const MAX_CONFIG_SIZE = 1048576;
 
+const DEFAULT_RELEASE_BRANCH = "main";
+
 const DEFAULTS: IResolvedTyForgeConfig = {
   schema: { validate: { create: "full", assign: "type" } },
+  pinning: { strict: false },
+  publish: { releaseBranch: DEFAULT_RELEASE_BRANCH },
 };
 
 export class TyForgeConfig {
@@ -195,6 +211,50 @@ export class TyForgeConfig {
     );
     if (isFailure(assignLevel)) return assignLevel;
 
+    const pinning = TypeGuard.isRecord(raw["pinning"]) ? raw["pinning"] : {};
+    let strict = false;
+    if (pinning["strict"] !== undefined) {
+      const strictResult = TypeGuard.extractBoolean(
+        pinning["strict"],
+        "pinning.strict",
+      );
+      if (isFailure(strictResult))
+        return err(
+          ExceptionGeneric.create(
+            OHttpStatus.BAD_REQUEST,
+            {},
+            strictResult.error.detail,
+          ),
+        );
+      strict = strictResult.value;
+    }
+
+    const publish = TypeGuard.isRecord(raw["publish"]) ? raw["publish"] : {};
+    let releaseBranch = DEFAULT_RELEASE_BRANCH;
+    if (publish["releaseBranch"] !== undefined) {
+      const rbResult = TypeGuard.extractString(
+        publish["releaseBranch"],
+        "publish.releaseBranch",
+      );
+      if (isFailure(rbResult))
+        return err(
+          ExceptionGeneric.create(
+            OHttpStatus.BAD_REQUEST,
+            {},
+            rbResult.error.detail,
+          ),
+        );
+      if (rbResult.value.trim() === "")
+        return err(
+          ExceptionGeneric.create(
+            OHttpStatus.BAD_REQUEST,
+            {},
+            "publish.releaseBranch must not be empty.",
+          ),
+        );
+      releaseBranch = rbResult.value;
+    }
+
     return ok({
       schema: {
         validate: {
@@ -202,6 +262,8 @@ export class TyForgeConfig {
           assign: assignLevel.value,
         },
       },
+      pinning: { strict },
+      publish: { releaseBranch },
       lint: TypeGuard.isRecord(raw["lint"]) ? raw["lint"] : undefined,
     });
   }

@@ -1,12 +1,5 @@
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
 import { Check } from "../check.base";
-
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../..",
-);
 
 export class CheckFormat extends Check {
   constructor() {
@@ -16,7 +9,7 @@ export class CheckFormat extends Check {
   async run() {
     try {
       execSync("npx prettier --check 'packages/*/src/**/*.ts'", {
-        cwd: ROOT,
+        cwd: this.repoRoot(),
         stdio: "pipe",
         encoding: "utf-8",
         timeout: 60000,

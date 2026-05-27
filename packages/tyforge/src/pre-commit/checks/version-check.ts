@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { Check } from "../check.base";
 import { TypeGuard } from "@tyforge/tools/type_guard";
+import { loadTyForgeConfig } from "@tyforge/config/tyforge-config";
 
 export class CheckVersions extends Check {
   constructor() {
@@ -13,12 +14,17 @@ export class CheckVersions extends Check {
     const details: string[] = [];
     const packageFiles = this.findPackageJsonFiles();
 
-    const pinnedDetails: string[] = [];
-    this.checkPinnedVersions(pinnedDetails, packageFiles);
-    if (pinnedDetails.length > 0) {
-      details.push("📌 pinned versions");
-      details.push(...pinnedDetails);
-      details.push("");
+    const strict = loadTyForgeConfig(
+      path.join(this.repoRoot(), "tyforge.config.json"),
+    ).pinning.strict;
+    if (strict) {
+      const pinnedDetails: string[] = [];
+      this.checkPinnedVersions(pinnedDetails, packageFiles);
+      if (pinnedDetails.length > 0) {
+        details.push("📌 pinned versions");
+        details.push(...pinnedDetails);
+        details.push("");
+      }
     }
 
     const npmDetails: string[] = [];

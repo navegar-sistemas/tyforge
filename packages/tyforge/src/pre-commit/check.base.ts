@@ -13,6 +13,10 @@ export interface IExecErrorOptions {
 }
 
 import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { TypeGuard } from "@tyforge/tools/type_guard";
 
 export abstract class Check {
   constructor(
@@ -112,5 +116,34 @@ export abstract class Check {
     } catch {
       return false;
     }
+  }
+
+  private static cachedRoot: string | null = null;
+
+  // Monorepo root, resolved by climbing from this file until a package.json
+  // with a "workspaces" field is found. Robust to where check files live —
+  // replaces hardcoded "../../../../.." hops that break when files move.
+  protected repoRoot(): string {
+    if (Check.cachedRoot !== null) return Check.cachedRoot;
+    let dir = path.dirname(fileURLToPath(import.meta.url));
+    while (true) {
+      try {
+        const parsed: unknown = JSON.parse(
+          fs.readFileSync(path.join(dir, "package.json"), "utf-8"),
+        );
+        if (TypeGuard.isRecord(parsed) && "workspaces" in parsed) {
+          Check.cachedRoot = dir;
+          return dir;
+        }
+      } catch {
+        // no readable package.json here — keep climbing
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    throw new Error(
+      "Could not locate monorepo root (package.json with workspaces).",
+    );
   }
 }
