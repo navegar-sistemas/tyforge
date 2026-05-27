@@ -1,6 +1,6 @@
 {
   "name": "@tyforge/graphql",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Type-safe GraphQL client with Result pattern, introspection blocking, and exception mapping for TyForge",
   "type": "module",
   "main": "dist/index.js",
@@ -16,14 +16,14 @@
     "graphql-request": "^7.4.0"
   },
   "peerDependencies": {
-    "tyforge": "^0.2.22"
+    "tyforge": "^0.3.0"
   },
   "devDependencies": {
     "@types/node": "25.5.0",
     "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "6.0.2",
-    "tyforge": "^0.2.22"
+    "tyforge": "^0.3.0"
   },
   "scripts": {
     "build": "tsdown",

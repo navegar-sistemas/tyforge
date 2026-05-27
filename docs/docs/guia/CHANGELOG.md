@@ -10,6 +10,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-05-27
+
+### Added
+- `pinning.strict` no `tyforge.config.json` — opt-in para reativar a pinagem exata universal (`CheckVersions` rejeita ranges; `CheckPublishReady` exige versão exata nas deps internas)
+- `publish.releaseBranch` no `tyforge.config.json` — define a branch onde o `CheckPublishReady` valida publish-readiness (default `"main"`)
+
+### Changed
+- Política de pinagem alinhada ao modelo lib-padrão: `dependencies` (runtime) e `peerDependencies` usam caret (`^`); `devDependencies` de build seguem exatas, com o `package-lock.json` como fonte de reprodutibilidade
+- `peerDependencies` internas (`@tyforge/* → tyforge`) usam `^` — quebra a cascata de re-publicação a cada patch do core
+- `CheckVersions`: verificação de pinagem agora é condicional a `pinning.strict` (default `false`, ranges permitidos)
+- `CheckPublishReady`: roda apenas na branch de release (`publish.releaseBranch`); valida deps internas por satisfação de range em vez de igualdade exata
+- Raiz do monorepo resolvida em `Check.repoRoot()` (busca por `package.json` com `workspaces`) — elimina os caminhos relativos `../../../../..` frágeis
+- `@tyforge/http` (`0.1.19`), `@tyforge/graphql` (`0.2.8`), `@tyforge/websocket` (`0.1.19`), `@tyforge/guard` (`0.1.14`): bump de versão para publicação
+- `peerDependencies` e `devDependencies` atualizados para `tyforge@^0.3.0`
+
 ## [0.2.22] - 2026-05-09
 
 ### Security
