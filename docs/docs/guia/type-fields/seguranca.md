@@ -5,13 +5,13 @@ sidebar_position: 11
 
 # Type Fields — Segurança
 
-Type Fields para autenticação, criptografia e segurança. Cobrem API keys, tokens Bearer, assinaturas digitais, certificados, algoritmos de hash e TOTP (autenticação de dois fatores).
+Type Fields para autenticação, criptografia e segurança. Cobrem API keys, tokens Bearer, assinaturas digitais, certificados, algoritmos de hash, TOTP (autenticação de dois fatores) e senha transacional. A senha de login, `FPassword`, está em [Strings](/guia/type-fields/string).
 
 ## Resumo
 
 | Classe | Min | Max | Validação extra | Arquivo |
 |--------|-----|-----|-----------------|---------|
-| `FApiKey` | 36 | 36 | UUID v4 válido | `api-key.typefield.ts` |
+| `FApiKey` | 36 | 36 | UUID válido | `api-key.typefield.ts` |
 | `FBearer` | 100 | 5000 | Prefixo `Bearer ` | `bearer.typefield.ts` |
 | `FSignature` | 64 | 512 | Base64 válido | `signature.typefield.ts` |
 | `FPublicKeyPem` | 100 | 1000 | Headers PEM BEGIN/END + base64 | `public-key-pem.typefield.ts` |
@@ -19,16 +19,17 @@ Type Fields para autenticação, criptografia e segurança. Cobrem API keys, tok
 | `FHashAlgorithm` | 1 | 30 | Enum `OHashAlgorithm` | `hash-algorithm.typefield.ts` |
 | `FTotpCode` | 6 | 6 | Exatamente 6 dígitos numéricos | `totp-code.typefield.ts` |
 | `FTotpSecret` | 16 | 128 | Base32 válido | `totp-secret.typefield.ts` |
+| `FTransactionPassword` | 4 | 8 | Apenas dígitos; sem repetição total nem sequência | `transaction-password.typefield.ts` |
 
 :::info Dados sensíveis
-`FBearer`, `FSignature` e `FPublicKeyPem` preservam whitespace (sem trim) para garantir a integridade de dados sensíveis. Para controlar visibilidade em JSON, utilize `expose: "redacted"` no schema.
+`FBearer`, `FSignature`, `FPublicKeyPem`, `FTransactionPassword` e `FPassword` preservam whitespace (sem trim) para garantir a integridade de dados sensíveis. Para controlar visibilidade em JSON, utilize `expose: "redacted"` no schema.
 :::
 
 ---
 
 ## FApiKey
 
-Chave de API no formato UUID v4 para autenticação de aplicações cliente.
+Chave de API no formato UUID para autenticação de aplicações cliente.
 
 ```typescript
 import { FApiKey } from "tyforge";
@@ -59,7 +60,7 @@ const keyStr = FApiKey.generateString();
 ```typescript
 import { FApiKey } from "tyforge";
 
-const key = FApiKey.generate();
+const key = FApiKey.createOrThrow("550e8400-e29b-41d4-a716-446655440000");
 key.toSafeDisplay(); // "550e8400-****-****-****-446655440000"
 ```
 
@@ -73,7 +74,7 @@ key.toSafeDisplay(); // "550e8400-****-****-****-446655440000"
 
 **Regras de validação:**
 - Exatamente 36 caracteres
-- Deve ser um UUID válido
+- Deve ser um UUID válido, de qualquer versão (`isValid()` exige a versão 4)
 
 ---
 
@@ -84,7 +85,7 @@ Token de acesso Bearer para autenticação em APIs e serviços. Deve começar co
 ```typescript
 import { FBearer } from "tyforge";
 
-const token = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
+const token = `Bearer ${"token-de-exemplo-".repeat(8)}`;
 
 const result = FBearer.create(token);
 // Result<FBearer, ExceptionValidation>
@@ -133,7 +134,8 @@ Chave pública no formato PEM (Privacy-Enhanced Mail) para autenticação assim�
 import { FPublicKeyPem } from "tyforge";
 
 const pem = `-----BEGIN PUBLIC KEY-----
-MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA...
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbT+rCp1eX0fRG/0ykp1FO93yrSZm
+KwvbepqWUBNn9dQM5XjOhlu0/9WzdSF3J42IUbNkGBxFlUAnQcNpw9Yuog==
 -----END PUBLIC KEY-----`;
 
 const result = FPublicKeyPem.create(pem);
@@ -145,8 +147,8 @@ chave.getValue(); // string PEM completa
 
 **Regras de validação:**
 - Comprimento entre 100 e 1000 caracteres
-- Deve conter `-----BEGIN PUBLIC KEY-----` e `-----END PUBLIC KEY-----`
-- Conteúdo entre os delimitadores deve ser base64 válido com no mínimo 100 caracteres
+- Deve começar com `-----BEGIN PUBLIC KEY-----` e terminar com `-----END PUBLIC KEY-----`; uma quebra de linha depois do delimitador final é rejeitada
+- Conteúdo entre os delimitadores deve ser base64 válido com no mínimo 100 caracteres e comprimento múltiplo de 4
 - Preserva whitespace (sem trim) para integridade da chave
 
 ---
@@ -255,4 +257,27 @@ segredo.getValue(); // "JBSWY3DPEHPK3PXP"
 
 **Regras de validação:**
 - Comprimento entre 16 e 128 caracteres
-- Deve ser uma string base32 válida (`/^[A-Z2-7]+=*$/`)
+- Deve ser uma string base32 válida (`/^[A-Z2-7]+={0,6}$/`)
+
+---
+
+## FTransactionPassword
+
+Senha transacional numérica (PIN) para confirmar operações.
+
+```typescript
+import { FTransactionPassword } from "tyforge";
+
+const result = FTransactionPassword.create("7391");
+// Result<FTransactionPassword, ExceptionValidation>
+
+const senha = FTransactionPassword.createOrThrow("739182");
+senha.getValue(); // "739182"
+```
+
+**Regras de validação:**
+- Comprimento entre 4 e 8 caracteres
+- Apenas dígitos numéricos (`/^\d+$/`)
+- Rejeita todos os dígitos iguais (`1111`)
+- Rejeita sequências ascendentes (`1234`) e descendentes (`9876`)
+- Preserva whitespace (sem trim): um valor com espaços é rejeitado

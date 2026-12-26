@@ -17,8 +17,14 @@ Type Fields baseados em enums (`const` objects) para valores controlados e finit
 | `FTransactionStatus` | `OTransactionStatus` | `SUCCESS`, `PENDING`, `FAILED`, `CANCELED`, `PROCESSING` | `transaction-status.typefield.ts` |
 | `FAppStatus` | `OAppStatus` | `ACTIVE` (`"active"`), `INACTIVE` (`"inactive"`) | `app-status.typefield.ts` |
 | `FHttpStatus` | `OHttpStatus` | Códigos HTTP (200, 201, 400, 404, 500...) | `http-status.typefield.ts` |
+| `FHttpMethod` | `OHttpMethod` | `POST`, `PUT`, `GET`, `DELETE`, `PATCH` | `http-method.typefield.ts` |
+| `FHttpFormat` | `OHttpFormat` | `JSON` (`"json"`), `FORM` (`"form"`) | `http-format.typefield.ts` |
+| `FFetchPolicy` | `OFetchPolicy` | `NETWORK_ONLY` (`"network-only"`), `CACHE_FIRST` (`"cache-first"`), `NO_CACHE` (`"no-cache"`) | `fetch-policy.typefield.ts` |
+| `FSortOrder` | `OSortOrder` | `ASC` (`"asc"`), `DESC` (`"desc"`) | `sort-order.typefield.ts` |
 | `FStateCode` | — | 2 letras maiúsculas; locale `br`: UFs válidas | `state-code.typefield.ts` |
-| `FBoolInt` | `OBoolInt` | `0` (INVALIDO), `1` (VALIDO) | `bool-int.typefield.ts` |
+| `FBoolInt` | `OBoolInt` | `0` (`INVALID`), `1` (`VALID`) | `bool-int.typefield.ts` |
+
+Outros campos de enum estão nas páginas dos seus domínios: [`FBankAccountType`](/guia/type-fields/bancario), [`FDocumentType`](/guia/type-fields/documento), [`FPixKeyType`](/guia/type-fields/pix) e [`FHashAlgorithm`](/guia/type-fields/seguranca).
 
 ---
 
@@ -283,6 +289,122 @@ export const OHttpStatus = {
 
 ---
 
+## FHttpMethod
+
+Método de uma requisição HTTP.
+
+```typescript
+import { FHttpMethod, OHttpMethod } from "tyforge";
+
+const result = FHttpMethod.create(OHttpMethod.POST);
+// Result<FHttpMethod, ExceptionValidation>
+
+const metodo = FHttpMethod.createOrThrow("GET");
+metodo.getValue(); // "GET"
+```
+
+### Constante `OHttpMethod`
+
+```typescript
+export const OHttpMethod = {
+  POST: "POST",
+  PUT: "PUT",
+  GET: "GET",
+  DELETE: "DELETE",
+  PATCH: "PATCH",
+} as const;
+```
+
+**Regras de validação:**
+- Aceita apenas `"POST"`, `"PUT"`, `"GET"`, `"DELETE"` ou `"PATCH"` (em maiúsculas)
+
+---
+
+## FHttpFormat
+
+Formato do corpo de uma requisição HTTP.
+
+```typescript
+import { FHttpFormat, OHttpFormat } from "tyforge";
+
+const result = FHttpFormat.create(OHttpFormat.JSON);
+// Result<FHttpFormat, ExceptionValidation>
+
+const formato = FHttpFormat.createOrThrow("json");
+formato.getValue(); // "json"
+```
+
+### Constante `OHttpFormat`
+
+```typescript
+export const OHttpFormat = {
+  JSON: "json",
+  FORM: "form",
+} as const;
+```
+
+**Regras de validação:**
+- Aceita apenas `"json"` ou `"form"`
+
+---
+
+## FFetchPolicy
+
+Política de cache de uma consulta GraphQL.
+
+```typescript
+import { FFetchPolicy, OFetchPolicy } from "tyforge";
+
+const result = FFetchPolicy.create(OFetchPolicy.NETWORK_ONLY);
+// Result<FFetchPolicy, ExceptionValidation>
+
+const politica = FFetchPolicy.createOrThrow("cache-first");
+politica.getValue(); // "cache-first"
+```
+
+### Constante `OFetchPolicy`
+
+```typescript
+export const OFetchPolicy = {
+  NETWORK_ONLY: "network-only",
+  CACHE_FIRST: "cache-first",
+  NO_CACHE: "no-cache",
+} as const;
+```
+
+**Regras de validação:**
+- Aceita apenas `"network-only"`, `"cache-first"` ou `"no-cache"`
+
+---
+
+## FSortOrder
+
+Direção de ordenação de uma listagem.
+
+```typescript
+import { FSortOrder, OSortOrder } from "tyforge";
+
+const result = FSortOrder.create(OSortOrder.ASC);
+// Result<FSortOrder, ExceptionValidation>
+
+const ordem = FSortOrder.createOrThrow("desc");
+ordem.getValue(); // "desc"
+```
+
+### Constante `OSortOrder`
+
+```typescript
+export const OSortOrder = {
+  ASC: "asc",
+  DESC: "desc",
+} as const;
+```
+
+**Regras de validação:**
+- Aceita apenas `"asc"` ou `"desc"` (em minúsculas)
+
+---
+
 ## FStateCode
 
 Código de estado ou província (2 letras maiúsculas). Com locale `"br"`, valida contra as UFs brasileiras.
@@ -310,7 +432,7 @@ const rj = FStateCode.createOrThrow("RJ");
 
 // Rejeita códigos inválidos
 const invalido = FStateCode.create("XX");
-// Result com erro: "Invalid Brazilian state code: XX"
+// Result com erro: "Invalid Brazilian state code"
 ```
 
 **UFs válidas (locale `br`):** AC, AL, AM, AP, BA, CE, DF, ES, GO, MA, MG, MS, MT, PA, PB, PE, PI, PR, RJ, RN, RO, RR, RS, SC, SE, SP, TO.
@@ -328,13 +450,13 @@ Valor booleano codificado como inteiro (`0` ou `1`). Útil para integração com
 ```typescript
 import { FBoolInt, OBoolInt } from "tyforge";
 
-const result = FBoolInt.create(OBoolInt.VALIDO);
+const result = FBoolInt.create(OBoolInt.VALID);
 // Result<FBoolInt, ExceptionValidation>
 
 const flag = FBoolInt.createOrThrow(1);
 flag.getValue(); // 1
 
-const invalido = FBoolInt.createOrThrow(OBoolInt.INVALIDO);
+const invalido = FBoolInt.createOrThrow(OBoolInt.INVALID);
 invalido.getValue(); // 0
 ```
 
@@ -342,11 +464,11 @@ invalido.getValue(); // 0
 
 ```typescript
 export const OBoolInt = {
-  INVALIDO: 0,
-  VALIDO: 1,
+  INVALID: 0,
+  VALID: 1,
 } as const;
 ```
 
 **Regras de validação:**
-- Aceita apenas `0` (INVALIDO) ou `1` (VALIDO)
+- Aceita apenas `0` (`INVALID`) ou `1` (`VALID`)
 - Qualquer outro valor numérico é rejeitado

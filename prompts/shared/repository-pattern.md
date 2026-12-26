@@ -2,19 +2,19 @@
 
 ## O que é
 
-O Repository abstrai o acesso a dados (API, cache) e expoe operacoes **genericas padronizadas** — nunca metodos especificos de negocio. Metodos especificos ficam no UseCase.
+O Repository abstrai o acesso a dados (API, cache) e expõe operações **genéricas padronizadas** — nunca métodos específicos de negócio. Métodos específicos ficam no UseCase.
 
 ## Regra de ouro
 
-- Repository **segue a interface padrao** do TyForge (`RepositoryCrud`, `RepositoryRead`, `RepositoryWrite`)
+- Repository **segue a interface padrão** do TyForge (`RepositoryCrud`, `RepositoryRead`, `RepositoryWrite`)
 - Repository **retorna** Aggregates (raiz do domínio)
 - Repository **recebe** domain models ou `TEntityId` como input
-- Repository **nunca** tem metodos de negocio (`tedTransfer`, `walletSearch`, `loadBanks`)
-- Repository **nunca** chama SchemaBuilder direto — quem valida e o `assign()` do domain model
+- Repository **nunca** tem métodos de negócio (`tedTransfer`, `walletSearch`, `loadBanks`)
+- Repository **nunca** chama SchemaBuilder direto — quem valida é o `assign()` do domain model
 - Repository **sempre** trabalha com Aggregates (raiz) — nunca Entities ou ValueObjects diretamente
 - Entities vivem dentro de Aggregates — não tem Repository próprio
 - ValueObjects compõem Aggregates e Entities — não tem Repository próprio
-- UseCase **orquestra** chamadas especificas usando os metodos genericos do Repository
+- UseCase **orquestra** chamadas específicas usando os métodos genéricos do Repository
 
 ## Hierarquia de Repositories do TyForge
 
@@ -40,14 +40,16 @@ RepositoryCrud<T> extends Repository
   (combina Read + Write em uma classe)
 ```
 
+Todos esses métodos são abstratos: a classe concreta implementa cada um, inclusive `exists` e `existsMany`.
+
 Escolher a interface adequada:
 - **Somente leitura** (consultar bancos, buscar extrato) → `RepositoryRead`
-- **Somente escrita** (enviar transferencia) → `RepositoryWrite`
+- **Somente escrita** (enviar transferência) → `RepositoryWrite`
 - **CRUD completo** → `RepositoryCrud`
 
 ## Erros comuns
 
-### Metodos especificos no Repository
+### Métodos específicos no Repository
 
 ```typescript
 // ❌ ERRADO — Repository com métodos de negócio
@@ -62,18 +64,18 @@ class RepositoryTransfer {
 class RepositoryInstitution extends RepositoryRead<Institution> {
   // findAll() retorna todos os bancos
   // findById() busca banco por id
-  // Herdados — zero métodos custom
+  // Só os métodos do contrato — zero métodos custom
 }
 
 class RepositoryTransfer extends RepositoryWrite<Transfer> {
   // create() envia a transferência
-  // Herdado — zero métodos custom
+  // Só os métodos do contrato — zero métodos custom
 }
 
 class RepositoryExtract extends RepositoryRead<Extract> {
   // findAll(params) retorna extrato paginado
   // Extract é o Aggregate root, ExtractItem é Entity dentro dele
-  // Herdado — zero métodos custom
+  // Só os métodos do contrato — zero métodos custom
 }
 ```
 
@@ -112,7 +114,7 @@ return ok(banks.filter(isRecord).map((b) => ({
 })));
 
 // ✅ CORRETO — Mapper converte (sempre)
-return mapperBank.toDomainMany(banks);
+return mapperInstitution.toDomainMany(banks);
 ```
 
 ## Implementação correta
@@ -154,7 +156,7 @@ export class Institution extends Aggregate<
   readonly code: FString;
 
   protected readonly _classInfo = {
-    name: "Bank",
+    name: "Institution",
     version: "1.0.0",
     description: "Bank institution",
   };
@@ -191,11 +193,11 @@ O Mapper chama `assign()` internamente. O Repository nunca chama `assign()` dire
 
 ```typescript
 // infra/mapper-institution.ts
-import { ok, all } from "tyforge";
+import { ok, all, isFailure, Paginated } from "tyforge";
 import type {
-  IMapper, Result, Exceptions, Paginated,
+  IMapper, Result, Exceptions,
 } from "tyforge";
-import { Bank } from "@core/domain/institution.aggregate";
+import { Institution } from "@core/domain/institution.aggregate";
 import type { TInstitutionJson } from "@core/domain/institution.aggregate";
 
 export class MapperInstitution
@@ -214,7 +216,7 @@ export class MapperInstitution
   }
 
   toPersistence(
-    domain: Bank,
+    domain: Institution,
   ): Result<TInstitutionJson, Exceptions> {
     return ok(domain.serialize("redacted"));
   }
@@ -246,27 +248,24 @@ export class MapperInstitution
 
 ```typescript
 // infra/repository-institution.ts
-import { isFailure, ok, err } from "tyforge";
+import {
+  isFailure, isSuccess, ok, err,
+  ExceptionUnexpected, FBoolean, FInt, Paginated,
+} from "tyforge";
 import type {
-  Exceptions, ResultPromise, Paginated,
+  Exceptions, Result, ResultPromise, TEntityId,
   IPaginationParams,
 } from "tyforge";
 import { RepositoryRead } from "tyforge";
 import { graphqlService } from "../api/graphqlService";
 import { INSTITUTION_LIST_QUERY } from "../api/queries";
-import { Bank } from "@core/domain/institution.aggregate";
+import type { Institution } from "@core/domain/institution.aggregate";
 import { MapperInstitution } from "./mapper-institution";
 import { useTransferStore } from "../stores/transfer.store";
 
 export class RepositoryInstitution
   extends RepositoryRead<Institution>
 {
-  protected readonly _classInfo = {
-    name: "RepositoryInstitution",
-    version: "1.0.0",
-    description: "Bank repository via GraphQL",
-  };
-
   private readonly mapper = new MapperInstitution();
 
   async exists(
@@ -293,11 +292,11 @@ export class RepositoryInstitution
 
   async findById(
     id: TEntityId,
-  ): ResultPromise<Bank | null, Exceptions> {
+  ): ResultPromise<Institution | null, Exceptions> {
     const cached =
       useTransferStore.getState().banks;
     const found = cached.find(
-      (b) => b.code === String(id.getValue()),
+      (b) => b.id === id.getValue(),
     );
     if (found) return this.mapper.toDomain(found);
     return ok(null);
@@ -311,12 +310,7 @@ export class RepositoryInstitution
     if (cached.length > 0) {
       const banks = this.mapper.toDomainMany(cached);
       if (isFailure(banks)) return banks;
-      return Paginated.create({
-        items: banks.value,
-        totalItems: banks.value.length,
-        page: 1,
-        pageSize: banks.value.length,
-      });
+      return this.paginate(banks.value, params);
     }
 
     const result = await graphqlService.doQuery(
@@ -327,10 +321,10 @@ export class RepositoryInstitution
     const rawBanks = result.value?.tedIspb;
     if (!Array.isArray(rawBanks)) {
       return err(
-        ExceptionUnexpected.create(
-          "RepositoryInstitution.findAll",
-          "Expected array from API",
-        ),
+        ExceptionUnexpected.create({
+          message:
+            "RepositoryInstitution.findAll: expected array from API",
+        }),
       );
     }
 
@@ -346,11 +340,22 @@ export class RepositoryInstitution
         .setBanks(persisted.value);
     }
 
-    return Paginated.create({
-      items: banks.value,
-      totalItems: banks.value.length,
-      page: 1,
-      pageSize: banks.value.length,
+    return this.paginate(banks.value, params);
+  }
+
+  // FPageSize aceita de 1 a 100
+  private paginate(
+    items: Institution[],
+    params?: IPaginationParams,
+  ): Result<Paginated<Institution>, Exceptions> {
+    const page = params?.page.getValue() ?? 1;
+    const pageSize = params?.pageSize.getValue() ?? 100;
+    const start = (page - 1) * pageSize;
+    return Paginated.create<unknown, Institution>({
+      items: items.slice(start, start + pageSize),
+      totalItems: items.length,
+      page,
+      pageSize,
     });
   }
 
@@ -362,7 +367,7 @@ export class RepositoryInstitution
 }
 ```
 
-### 3. UseCase orquestra a lógica específica
+### 4. UseCase orquestra a lógica específica
 
 Métodos específicos de negócio ficam no UseCase, não no Repository:
 
@@ -373,7 +378,8 @@ import type { Exceptions, ResultPromise } from "tyforge";
 import { ExceptionAuth } from "tyforge";
 import { biometrics } from "@core/security/biometrics";
 import type { DtoReqTedTransfer } from "@core/dtos/dto-req-ted-transfer";
-import { RepositoryTransfer } from "@infra/repository-transfer";
+import { Transfer } from "@core/domain/transfer.aggregate";
+import type { RepositoryTransfer } from "@infra/repository-transfer";
 
 export class TedTransferUseCase {
   constructor(
@@ -412,7 +418,7 @@ export class TedTransferUseCase {
 }
 ```
 
-### 4. DtoReq para input do UseCase
+### 5. DtoReq para input do UseCase
 
 ```typescript
 // dtos/dto-req-ted-transfer.ts
@@ -524,6 +530,7 @@ class MapperInstitution implements IMapper<Institution, TInstitutionJson> {
   toDomain(raw: TInstitutionJson) {
     return Institution.assign(raw);
   }
+  // ... demais métodos de IMapper
 }
 
 // Mapper para formato incompatível
@@ -535,6 +542,7 @@ class MapperInstitution implements IMapper<Institution, IExternalInstitutionMode
       code: raw.cd_banco,
     });
   }
+  // ... demais métodos de IMapper
 }
 ```
 

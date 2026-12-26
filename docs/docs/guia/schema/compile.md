@@ -5,28 +5,34 @@ sidebar_position: 2
 
 # Compilação e Modos
 
-O método `SchemaBuilder.compile()` é a forma recomendada de usar o SchemaBuilder. Ele pré-analisa o schema uma única vez e retorna um objeto `ICompiledSchema<T>` com dois métodos de validação.
+O método `SchemaBuilder.compile()` é a forma de usar o SchemaBuilder. Ele retorna um objeto `ICompiledSchema<T>` com três métodos de validação e analisa o schema uma única vez, na primeira chamada.
 
 ## ICompiledSchema
 
 ```typescript
-interface ICompiledSchema<TSchema> {
-  create(data: InferJson<TSchema>, path?: string): Result<InferProps<TSchema>, Exceptions>;
-  assign(data: InferJson<TSchema>, path?: string): Result<InferProps<TSchema>, Exceptions>;
+interface ICompiledSchema<TSchema extends ISchema> {
+  create<T = InferJson<TSchema>>(data: T, path?: string): Result<InferProps<TSchema>, Exceptions>;
+  assign<T = InferJson<TSchema>>(data: T, path?: string): Result<InferProps<TSchema>, Exceptions>;
+  batchCreate(
+    items: unknown[],
+    options?: IBatchCreateOptions,
+  ): IBatchCreateResult<TSchema> | Promise<IBatchCreateResult<TSchema>>;
 }
 ```
 
+O genérico `T` permite passar dados `unknown` (ex.: o body de uma requisição) sem cast. Para o `batchCreate()`, consulte [batchCreate](/guia/schema/batch-create).
+
 ### `create(data, path?)`
 
-Modo de **validação completa**. Todos os campos marcados como `required: true` (ou sem `required`, pois o padrão é `true`) devem estar presentes nos dados de entrada. Cada campo é validado pelo método `create()` do TypeField correspondente.
+Modo de **validação completa**. Todos os campos marcados como `required: true` (ou sem `required`, pois o padrão é `true`) devem estar presentes nos dados de entrada. Cada campo é validado pelo método `create()` do TypeField correspondente. Se o nível de validação do campo não for `"full"`, é usado o `assign()`.
 
 Use este modo ao **criar novas entidades ou objetos de valor** a partir de dados externos.
 
 ### `assign(data, path?)`
 
-Modo de **validação parcial**. Também exige campos obrigatórios, mas utiliza o método `assign()` do TypeField quando disponível. O método `assign()` pode aplicar regras de validação diferentes — por exemplo, aceitar um ID já existente sem revalidá-lo do zero.
+Modo de **hidratação**. Também exige todos os campos obrigatórios, mas utiliza o método `assign()` do TypeField quando disponível. Por padrão, o `assign()` confere só o tipo — por exemplo, aceita um ID já existente sem validar de novo o formato.
 
-Use este modo ao **atualizar entidades existentes** com dados parciais.
+Use este modo ao **reconstruir objetos já validados**, como registros lidos do banco de dados.
 
 ## Exemplo Comparativo
 
@@ -49,8 +55,8 @@ const novoUsuario = validator.create({
   email: 'maria@email.com',
 });
 
-// assign — validação parcial, ideal para atualização
-const atualizacao = validator.assign({
+// assign — hidratação, ideal para dados vindos do banco
+const usuarioDoBanco = validator.assign({
   id: idExistente,
   name: 'Maria Santos',
   email: 'maria.santos@email.com',
@@ -59,23 +65,25 @@ const atualizacao = validator.assign({
 
 ## Performance: Compilação Interna
 
-Ao chamar `SchemaBuilder.compile(schema)`, o TyForge converte cada campo do schema em uma estrutura `CompiledField`:
+Na primeira chamada do validador, o TyForge converte cada campo do schema em uma estrutura interna `ICompiledField`:
 
 ```typescript
-interface CompiledField {
+interface ICompiledField {
   key: string;          // nome do campo
   path: string;         // caminho completo (ex: 'user.address.city')
   required: boolean;    // se o campo é obrigatório
-  kind: FieldKind;      // tipo de processamento
-  creatable: object;    // referência ao TypeField (se aplicável)
-  keyCreatable: object; // valida as chaves (só em mapas)
-  nestedValidator: object; // validador aninhado (se aplicável)
+  kind: EFieldKind;     // tipo de processamento
+  creatable: Creatable | null;    // referência ao TypeField (se aplicável)
+  keyCreatable: Creatable | null; // valida as chaves (só em mapas)
+  nestedValidator: ICompiledValidator | null; // validador aninhado (se aplicável)
+  assignValidateLevel: TValidationLevel; // nível usado no assign()
+  createValidateLevel: TValidationLevel; // nível usado no create()
 }
 ```
 
-O enum `FieldKind` determina o tipo de processamento de cada campo:
+O enum `EFieldKind` determina o tipo de processamento de cada campo:
 
-| FieldKind | Descrição |
+| EFieldKind | Descrição |
 |---|---|
 | `Creatable` | Campo simples com TypeField (ex: `FString`, `FEmail`) |
 | `NestedSchema` | Objeto aninhado — recursa para sub-schema |
@@ -105,12 +113,12 @@ const validator = SchemaBuilder.compile(schema);
 const result = validator.create({ user: { name: 'Ana', email: 'inválido' } });
 
 if (isFailure(result)) {
-  // result.error contem ExceptionValidation com path 'user.email'
+  // result.error é uma ExceptionValidation com field 'user.email'
   console.log(result.error);
 }
 ```
 
-Para campos ausentes obrigatórios, o erro é `"Campo obrigatório ausente."` com o path do campo. Para arrays, o path inclui o índice (ex: `tags[2]`).
+Para campos ausentes obrigatórios, o erro é `"Required field missing."` com o path do campo. Para arrays, o path inclui o índice (ex: `tags[2]`).
 
 ## Objetos Aninhados
 
@@ -142,7 +150,7 @@ const result = validator.create({
 });
 ```
 
-Objetos aninhados inline são sempre **obrigatórios**. O field path é composto automaticamente: `user.address.street`.
+Objetos aninhados inline são sempre **obrigatórios**. Para um objeto opcional, use o wrapper: `{ type: { ... }, required: false }`. O field path é composto automaticamente: `user.address.street`.
 
 ## Arrays
 
@@ -172,7 +180,7 @@ const schema = {
 } satisfies ISchema;
 ```
 
-Ambas produzem o mesmo resultado. Na entrada JSON, o campo deve ser um array. Cada item do array é validado individualmente, e o erro inclui o índice:
+Ambas validam da mesma forma em tempo de execução. Prefira `isArray: true`: com colchetes, `InferJson` e `InferProps` não inferem o tipo do campo (o resultado é `never`). Na entrada JSON, o campo deve ser um array. Cada item do array é validado individualmente, e o erro inclui o índice:
 
 ```typescript
 const validator = SchemaBuilder.compile(schema);

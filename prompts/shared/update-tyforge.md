@@ -9,15 +9,17 @@ npm view tyforge version
 npm view @tyforge/http version
 npm view @tyforge/graphql version
 npm view @tyforge/websocket version
+npm view @tyforge/guard version
 ```
 
 Instalar com as versões retornadas (substituir X.Y.Z pelas versões reais):
 
 ```bash
 npm install tyforge@X.Y.Z @tyforge/http@X.Y.Z @tyforge/graphql@X.Y.Z @tyforge/websocket@X.Y.Z
+npm install -D @tyforge/guard@X.Y.Z
 ```
 
-Verificar que as versões no `package.json` ficaram pinadas (sem `^`, `~`, `*`). Se o npm adicionou `^`, remover manualmente.
+O TyForge segue o modelo de ranges: manter o `^` que o npm grava no `package.json` e commitar o `package-lock.json`, que garante a reprodutibilidade. Pinar a versão exata (sem `^`, `~`, `*`) só em projetos com `pinning.strict: true` no `tyforge.config.json`.
 
 ---
 
@@ -78,8 +80,8 @@ class User extends Aggregate<TUserProps, TUserJson>
     }));
   }
 
-  static assign(
-    data: TUserJson,
+  static assign<T = TUserJson>(
+    data: T,
   ): Result<User, Exceptions> {
     const result = userValidator.assign(data);
     if (isFailure(result)) return result;
@@ -93,7 +95,7 @@ class User extends Aggregate<TUserProps, TUserJson>
 - Constructor `private`, `_classInfo` definido
 - `implements TProps` com campos `readonly` (sem getters)
 - `create()` recebe TypeFields, aplica regras de negócio
-- `assign()` usa `validator.assign()` para hidratação
+- `assign()` usa `validator.assign()` para hidratação; o genérico `<T = TUserJson>` aceita também um valor `unknown`, como a resposta de uma API
 - Subclasse DEVE re-declarar `readonly id` (permite atribuição no constructor)
 - Sem override manual de `toJSON()` (base faz deep unwrap)
 
@@ -107,9 +109,23 @@ const schema = {
   // ...
 } satisfies ISchema;
 
-class Product extends Aggregate<TProps, TJson>
-  implements TProps {
+type TProductProps = InferProps<typeof schema>;
+type TProductJson = InferJson<typeof schema>;
+
+class Product extends Aggregate<TProductProps, TProductJson>
+  implements TProductProps {
   readonly id: FIdSeq | undefined;
+
+  protected readonly _classInfo = {
+    name: "Product",
+    version: "1.0.0",
+    description: "Product",
+  };
+
+  private constructor(props: TProductProps) {
+    super();
+    this.id = props.id;
+  }
   // ...
 }
 ```
@@ -121,21 +137,34 @@ class Product extends Aggregate<TProps, TJson>
 Repository extends `RepositoryRead`/`RepositoryWrite`/`RepositoryCrud`. Métodos genéricos apenas. Sempre usa Mapper.
 
 ```typescript
+interface IUserDataSource {
+  findById(id: TEntityId): Promise<TUserJson | null>;
+  create(data: TUserJson): Promise<void>;
+}
+
 class RepositoryUser extends RepositoryCrud<User> {
   private readonly mapper = new MapperUser();
 
-  async findById(id) {
+  constructor(private readonly dataSource: IUserDataSource) {
+    super();
+  }
+
+  async findById(
+    id: TEntityId,
+  ): ResultPromise<User | null, Exceptions> {
     const raw = await this.dataSource.findById(id);
     if (!raw) return ok(null);
     return this.mapper.toDomain(raw);
   }
 
-  async create(entity) {
+  async create(entity: User): ResultPromise<User, Exceptions> {
     const data = this.mapper.toPersistence(entity);
     if (isFailure(data)) return data;
     await this.dataSource.create(data.value);
     return ok(entity);
   }
+
+  // ... demais métodos abstratos de RepositoryCrud
 }
 ```
 
@@ -156,6 +185,8 @@ const data = response.value.data as TUser;
 const user = User.assign(response.value.data);
 if (isFailure(user)) { /* erro tipado */ }
 ```
+
+Por padrão, `assign()` confere só o tipo de cada campo (nível `"type"`). Para validar também formato e limites, usar `create()` do validator ou `TypeField.configure({ assign: "full" })`.
 
 ### 5. FPassword — validação de força
 
@@ -196,13 +227,14 @@ import {
 | `FBoletoBarcode` | 44 dígitos, check digit mod 11 |
 | `FZipCode` | Locale-aware: BR 8 dígitos, US 5/9 |
 | `FPhoneNumber` | Locale-aware: BR 10-11, US 10 |
-| `FTransactionPassword` | 4-8 dígitos, rejeita sequenciais |
+| `FTransactionPassword` | 4-8 dígitos, rejeita sequenciais e repetidos |
 
 ---
 
 ## Revisão obrigatória após atualização
 
 1. Buscar anti-patterns no projeto:
+   - `toJSON(config, "redacted")` ou `toJSON(config, "private")` → `serialize("redacted", config)` ou `serialize("private", config)` (desde a 0.4.0, `toJSON()` não recebe parâmetros e é sempre público)
    - `Object.defineProperty` em entities → remover, re-declarar `readonly id`
    - `as` casts em respostas de API → substituir por `Aggregate.assign()`
    - Validações manuais de senha → substituir por `FPassword`

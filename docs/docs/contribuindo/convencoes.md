@@ -25,20 +25,34 @@ Todos os identificadores públicos devem seguir o sistema de prefixos abaixo. O 
 | `Event` | Domain Events | `EventOrderCreated`, `EventUserRegistered` |
 | `Repository` | Repositórios (prefixo, não sufixo) | `RepositoryUser`, `RepositoryOrder` |
 | `Mapper` | Mappers | `MapperUser`, `OrmMapperUser` |
+| `Tool` | Utilitários reutilizáveis | `ToolObjectTransform`, `ToolCliParser` |
+| `Service` | Clientes de serviço | `ServiceHttp`, `ServiceGraphQL`, `ServiceWebSocket` |
+| `Model` (sufixo) | Interfaces de model primitiva (cache/API no frontend) | `ITransferResultModel`, `IExtractApiModel` |
 
 ### Diferença entre `O` e `E`
 
-- **`O` (objeto const):** usado para objetos definidos com `as const`. Ex: `const OGender = { MALE: "MALE", FEMALE: "FEMALE" } as const;`
-- **`E` (const enum):** usado para `const enum` puro do TypeScript. Ex: `const enum EFieldKind { STRING, NUMBER }`
+- **`O` (objeto const):** usado para objetos definidos com `as const`. Ex: `const OSortOrder = { ASC: "asc", DESC: "desc" } as const;`
+- **`E` (const enum):** usado para `const enum` puro do TypeScript. Ex: `const enum EFieldKind { Creatable, NestedSchema }`
 
 ## Padrões de arquivo
 
 | Tipo de artefato | Padrão de nome | Exemplo |
 |-----------------|----------------|---------|
-| TypeField | `{nome-em-ingles}.typefield.ts` | `email.typefield.ts`, `money.typefield.ts` |
+| TypeField | `{nome-em-ingles}.typefield.ts`, na pasta da categoria | `email.typefield.ts`, `money.typefield.ts` |
 | Teste | `*.test.ts` dentro de `__tests__/` | `currency.test.ts`, `rules.test.ts` |
 | Exception | `{nome}.exception.ts` | `validation.exception.ts` |
+| Classe base abstrata | `{nome}.base.ts` | `entity.base.ts`, `type-field.base.ts`, `service-http.base.ts` |
+| Utilitário (`Tool`) | `{nome}.tool.ts` | `object-transform.tool.ts`, `cli-parser.tool.ts` |
+| Handler do schema | `{nome}.handler.ts` | `creatable.handler.ts`, `map-creatable.handler.ts` |
+| Contrato | `{nome}.interface.ts` | `field-handler.interface.ts`, `hook-manager.interface.ts` |
+| Configuração | `{nome}.config.ts` | `type-field.config.ts`, `tsdown.config.ts` |
+| Tipos de um serviço | `{nome}.types.ts` | `service-http.types.ts` |
+| Segurança de um serviço | `{nome}.security.ts` | `service-http.security.ts` |
+| Constantes | `{nome}.constants.ts` | `http-status.constants.ts` |
 | Regra do linter | `{nome}.rule.ts` | `no-any.rule.ts` |
+| Demais arquivos | `{nome}.ts`, sem sufixo | `use-case.ts`, `schema-build.ts`, `rule-registry.ts` |
+
+O nome do arquivo é sempre em inglês e em kebab-case. O sufixo diz o tipo do artefato, e os prefixos `F`, `Tool` e `Exception` não entram no nome do arquivo: `FEmail` fica em `email.typefield.ts`, e `ToolCliParser` fica em `cli-parser.tool.ts`. Três arquivos antigos fogem do padrão: `type_guard.ts`, `parse-date-ISO8601.tool.ts` e `base.exceptions.ts`. Nos pacotes `http`, `graphql` e `websocket`, a exceção do pacote fica em `exception-{pacote}.ts` (ex: `exception-http.ts`).
 
 ## Proibições em código de produção
 
@@ -70,7 +84,7 @@ Nunca suprimir erros do compilador TypeScript. Se há um erro de tipo, corrigir 
 
 ### Zero `export default`
 
-Sempre usar named exports. O linter `no-export-default` reforça esta regra e pode auto-corrigir.
+Sempre usar named exports. A regra `no-export-default` do linter reforça isso e auto-corrige declarações `export default class`, `function` e `const`.
 
 ```typescript
 // Proibido
@@ -100,9 +114,9 @@ if (status === OHttpStatus.NOT_FOUND) { ... }
 
 Nunca usar `// prettier-ignore` ou `/* prettier-ignore */`. As regras de formatação devem ser respeitadas. Se a formatação automática produz resultado indesejado, ajustar o código.
 
-### Zero `tyforge-lint-disable`
+### Zero `tyforge-guard-disable`
 
-Nunca usar `tyforge-lint-disable-line` ou `tyforge-lint-disable-next-line` para suprimir violações. Se o linter acusa uma violação, corrigir o código.
+Nunca usar `tyforge-guard-disable-line` ou `tyforge-guard-disable-next-line` para suprimir violações. Se o linter acusa uma violação, corrigir o código.
 
 ### Zero arquivos utilitários avulsos
 
@@ -135,11 +149,15 @@ const timeout = 30000;
 ### Outras proibições
 
 - Zero constructor público em domain models (usar `private` ou `protected`)
+- Zero lógica, cálculo ou regra de negócio dentro de constructors — campos derivados são calculados no factory method
 - Zero `new` para domain events (usar `static create()`)
 - Zero `new` para TypeFields (usar `create()` ou `createOrThrow()`)
 - Zero primitivos como input de UseCase (usar `Dto` ou `DtoReq`)
 - Zero primitivos como output de UseCase (retornar domain model)
 - Zero chamada direta ao `SchemaBuilder` fora de DTOs, Aggregates, Entities ou ValueObjects
+- Zero `throw` na camada de domínio, exceto em `createOrThrow()` — retornar `Result` (regra `no-throw-in-domain`)
+- Zero `console.*` em código de produção — usar `Result` ou `ILogger` (regra `no-console`)
+- Zero linhas acima de 80 colunas (Prettier e regra `max-line-length`)
 
 ## Regras gerais
 
@@ -182,6 +200,7 @@ TypeFields que tratam dados sensíveis preservam whitespace (não fazem trim):
 - `FBearer` — tokens de autenticação
 - `FSignature` — assinaturas digitais
 - `FPublicKeyPem` — chaves públicas PEM
+- `FTransactionPassword` — senhas de transação
 
 ### Proteção contra prototype pollution
 
@@ -215,8 +234,10 @@ O `toJSON()` é sempre público. Outros níveis exigem `serialize(exposeLevel, c
 
 Antes de considerar qualquer trabalho como concluído, verificar:
 
-1. `npm run typecheck` -- zero erros
-2. `npm run test` -- zero falhas
-3. `npx tyforge-lint` -- zero erros **e** zero warnings
+1. `npm run build` -- zero erros **e** zero warnings
+2. `npm run typecheck` -- zero erros
+3. `npm run test` -- zero falhas
+4. `npm run format:check` -- zero arquivos fora do padrão do Prettier
+5. `npm run guard` -- zero erros **e** zero warnings
 
 Não existe exceção. Código deve seguir todas as convenções documentadas nesta página.

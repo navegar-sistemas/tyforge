@@ -7,7 +7,7 @@ sidebar_position: 4
 
 Type Fields de data encapsulam valores `Date` com formatos ISO 8601 específicos. Todos estendem a classe abstrata `FDate`, que por sua vez estende `TypeField<Date, string>`.
 
-Todos os campos de data aceitam tanto `string` quanto `Date` no método `create()`. O valor é armazenado internamente como `Date` e formatado conforme o formato específico via `toString()` e `formatted()`.
+Todos os campos de data aceitam tanto `string` quanto `Date` no método `create()`. O valor é armazenado internamente como `Date` e formatado conforme o formato específico via `toString()`. O método `formatted()` devolve a data no padrão do `localeDisplay` (ex: `01/15/2024` em `us`, `15/01/2024` em `br`), e `formatted("data")` devolve o mesmo que `toString()`.
 
 ## Resumo
 
@@ -48,7 +48,9 @@ const str = FDateTimeISOZMillis.generateToString();
 **Métodos estáticos adicionais:**
 - `generate()` — cria instância com `new Date()` atual
 - `generateToString(date?)` — retorna string formatada sem criar instância
-- `createOrThrow(date)` — lança exceção se a data for inválida
+- `createOrThrow(date)` — recebe um `Date` e lança exceção se a data for inválida
+
+A entrada em string precisa ter os milissegundos e o `Z`; para milissegundos opcionais, use `FDateTimeISOZ`.
 
 ---
 
@@ -88,6 +90,8 @@ data.toString(); // "2024-01-15"
 `FDateISODate` e `FDateISOCompact` representam um dia do calendário, sem fuso: `toString()` e `formatted()` devolvem o mesmo dia em qualquer servidor.
 
 `FDateTimeISOCompact` e `FDateTimeISOFullCompact` usam sempre UTC-3: a leitura, `toString()` e `formatted()` mostram a mesma hora em qualquer servidor.
+
+Em `FDateTimeISOZMillis` e `FDateTimeISOZ`, `toString()` é sempre UTC, mas `formatted()` mostra a hora no fuso do servidor.
 
 ---
 
@@ -148,12 +152,13 @@ abstract class FDate extends TypeField<Date, string> {
   // Config compartilhado
   static readonly config: ITypeFieldConfig<Date> = { jsonSchemaType: "Date" };
 
-  // Cada subclasse implementa a formatação
+  // Cada subclasse implementa a formatação e informa se tem hora
   protected abstract formatValue(date: Date): string;
+  protected abstract readonly hasTime: boolean;
 
-  // toString(), formatted(), getDescription() e getShortDescription()
-  // delegam para formatValue()
+  // toString(), formatted("data"), getDescription() e getShortDescription()
+  // delegam para formatValue(); formatted() usa o localeDisplay
 }
 ```
 
-O `toJSON()` de domain models com campos `FDate` respeita a configuração `{ date: 'string' | 'date' }` — quando `date: 'string'`, o valor é serializado via `toString()` no formato específico da subclasse.
+O `toJSON()` de domain models serializa os campos `FDate` via `toString()`, no formato específico da subclasse. O método `serialize(level, config?)` aceita a configuração `{ date: 'string' | 'date' }`: `'string'` é o padrão e `'date'` mantém o objeto `Date`.

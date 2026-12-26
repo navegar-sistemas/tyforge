@@ -76,10 +76,10 @@ evp.getValue(); // "a629532e-7693-4846-852d-1bbff57b00a9"
 - Comprimento entre 1 e 77 caracteres
 - Caracteres permitidos: alfanuméricos, `@`, `.`, `+`, `-`, `_`
 - Deve corresponder a pelo menos um dos formatos:
-  - **CPF**: exatamente 11 dígitos numéricos
-  - **CNPJ**: exatamente 14 dígitos numéricos
-  - **Telefone**: inicia com `+`
-  - **Email**: contém `@`
+  - **CPF**: exatamente 11 dígitos numéricos (sem conferir os dígitos verificadores)
+  - **CNPJ**: exatamente 14 dígitos numéricos (sem conferir os dígitos verificadores)
+  - **Telefone**: `+` seguido de 10 a 15 dígitos
+  - **Email**: formato `local@domínio.tld`
   - **EVP**: 32 a 36 caracteres alfanuméricos (incluindo hifens)
 
 ---

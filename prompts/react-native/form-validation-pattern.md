@@ -80,7 +80,9 @@ import {
   isSuccess, isFailure,
   FString, FEmail, FTransactionPassword,
 } from "tyforge";
+import type { Result, Exceptions } from "tyforge";
 import { DtoReqRegister } from "@core/dtos/dto-req-register";
+import { registerUseCase } from "@infrastructure/container";
 import { useToast } from "@shared/hooks/useToast";
 import { Header } from "@shared/components/Header";
 import { ScreenWrapper } from "@shared/components/ScreenWrapper";
@@ -106,7 +108,7 @@ export function RegisterScreen() {
   const validateField = useCallback(
     (
       Field: { create(v: unknown, fp?: string):
-        ReturnType<typeof FString.create> },
+        Result<unknown, Exceptions> },
       value: string,
       fieldName: string,
     ) => {
@@ -319,6 +321,8 @@ function useTransferForm() {
   const [ispb, setIspb] = useState("");
   const [branch, setBranch] = useState("");
   const [account, setAccount] = useState("");
+  const [accountType, setAccountType] =
+    useState("");
 
   // Step 2: valor
   const [amount, setAmount] = useState("");
@@ -329,7 +333,12 @@ function useTransferForm() {
   >({});
 
   const validateField = useCallback(
-    (Field, value, name) => {
+    (
+      Field: { create(v: unknown, fp?: string):
+        Result<unknown, Exceptions> },
+      value: string,
+      name: string,
+    ) => {
       if (!value) return;
       const r = Field.create(value, name);
       setErrors((prev) =>
@@ -347,11 +356,19 @@ function useTransferForm() {
 
   // Submit final — DtoReq valida tudo
   const submit = useCallback(async () => {
+    // FMoney guarda centavos inteiros; FCurrency converte "1.234,56" em 123456
+    const value = FCurrency.formCreate(amount, "value");
+    if (isFailure(value)) {
+      showToast(value.error.detail, "error");
+      return;
+    }
+
     const dto = DtoReqTedTransfer.create({
       bankIspb: ispb,
       branch,
       account,
-      value: Number(amount),
+      accountType,
+      value: value.value.getValue(),
     });
 
     if (isFailure(dto)) {
@@ -360,12 +377,13 @@ function useTransferForm() {
     }
 
     return tedTransferUseCase.execute(dto.value);
-  }, [ispb, branch, account, amount]);
+  }, [ispb, branch, account, accountType, amount]);
 
   return {
     ispb, setIspb,
     branch, setBranch,
     account, setAccount,
+    accountType, setAccountType,
     amount, setAmount,
     errors,
     validateField,
@@ -468,6 +486,7 @@ await repository.create({
 
 // ✅ CORRETO — DtoReq ou Aggregate
 const dto = DtoReqRegister.create(formValues);
+if (isFailure(dto)) return;
 await useCase.execute(dto.value);
 ```
 

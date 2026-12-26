@@ -1,6 +1,6 @@
 import { FString, FEmail, FInt, FBoolean, FId, isSuccess, isFailure } from "tyforge";
 
-console.log("=== TypeFields Basicos ===\n");
+console.log("=== TypeFields Básicos ===\n");
 
 // FString
 const name = FString.create("Maria Silva");
@@ -16,8 +16,8 @@ if (isSuccess(email)) {
   console.log("formatted:", email.value.formatted()); // lowercase
 }
 
-// FEmail invalido
-const badEmail = FEmail.create("invalido");
+// FEmail inválido
+const badEmail = FEmail.create("inválido");
 if (isFailure(badEmail)) {
   console.log("Erro:", badEmail.error.field, "-", badEmail.error.detail);
 }
@@ -45,4 +45,4 @@ if (isSuccess(idFromString)) console.log("FId.create():", idFromString.value.get
 const name2 = FString.createOrThrow("Joao");
 console.log("createOrThrow:", name2.getValue());
 
-console.log("\nExemplo 01 concluido");
+console.log("\nExemplo 01 concluído");

@@ -10,6 +10,9 @@ import type { TUserJson } from "./12-aggregates";
 
 console.log("=== Repository + Pagination ===\n");
 
+// FPageSize accepts 1 to 100
+const DEFAULT_PAGE_SIZE = 100;
+
 class RepositoryUser extends RepositoryCrud<User> {
   private readonly storage = new Map<string, TUserJson>();
 
@@ -24,7 +27,7 @@ class RepositoryUser extends RepositoryCrud<User> {
     const total = allData.length;
 
     const page = params?.page.getValue() ?? 1;
-    const pageSize = params?.pageSize.getValue() ?? total;
+    const pageSize = params?.pageSize.getValue() ?? DEFAULT_PAGE_SIZE;
     const start = (page - 1) * pageSize;
     const pageData = allData.slice(start, start + pageSize);
 
@@ -38,8 +41,8 @@ class RepositoryUser extends RepositoryCrud<User> {
     const paginated = Paginated.create<unknown, User>({
       items: users,
       totalItems: total,
-      page: params?.page.getValue() ?? 1,
-      pageSize: params?.pageSize.getValue() ?? total,
+      page,
+      pageSize,
     });
     return paginated;
   }
@@ -113,6 +116,9 @@ class RepositoryUser extends RepositoryCrud<User> {
 async function main() {
   const repo = new RepositoryUser();
 
+  const empty = await repo.findAll();
+  if (isSuccess(empty)) console.log("Repositório vazio:", empty.value.items.length, "itens");
+
   const names = ["Maria", "Bruno", "Ana", "Pedro", "Carla"];
   for (const name of names) {
     const userResult = User.create({
@@ -139,14 +145,14 @@ async function main() {
     console.log("  total:", page1.value.totalItems.getValue());
     console.log("  page:", page1.value.page.getValue());
     console.log("  pageSize:", page1.value.pageSize.getValue());
-    console.log("  totalPages:", page1.value.totalPages);
+    console.log("  totalPages:", page1.value.totalPages.getValue());
   }
 
   const page3 = await repo.findAll({ page: FPageNumber.createOrThrow(3), pageSize: FPageSize.createOrThrow(2) });
   if (isSuccess(page3)) {
     console.log("\nPágina 3:");
     console.log("  items:", page3.value.items.map(u => u.name.getValue()));
-    console.log("  totalPages:", page3.value.totalPages);
+    console.log("  totalPages:", page3.value.totalPages.getValue());
   }
 
   if (isSuccess(all) && all.value.items.length > 0) {

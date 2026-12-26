@@ -1,6 +1,6 @@
 import {
   isFailure, isSuccess, ok, all,
-  DtoRes, SchemaBuilder, FString, FEmail, FBoolean,
+  DtoRes, SchemaBuilder, FString, FEmail, FBoolean, FHttpStatus, OHttpStatus,
   Result, Exceptions, Paginated,
 } from "tyforge";
 import type { IMapper, ISchema, InferProps, InferJson, TDtoResProps, TDtoResPropsJson } from "tyforge";
@@ -56,20 +56,22 @@ const userProfileValidator = SchemaBuilder.compile(userProfileSchema);
 interface TDtoResUserProfileFullProps extends TDtoResProps { body: TDtoResUserProfileProps }
 interface TDtoResUserProfileFullJson extends TDtoResPropsJson { body: TDtoResUserProfileJson }
 
-export class DtoResUserProfile extends DtoRes<TDtoResUserProfileFullProps, TDtoResUserProfileFullJson> {
+export class DtoResUserProfile extends DtoRes<TDtoResUserProfileFullProps, TDtoResUserProfileFullJson> implements TDtoResUserProfileFullProps {
+  readonly status: FHttpStatus;
   readonly body: TDtoResUserProfileProps;
 
   protected readonly _classInfo = { name: "DtoResUserProfile", version: "1.0.0", description: "Response de perfil de usuário" };
 
-  private constructor(body: TDtoResUserProfileProps) {
+  private constructor(props: TDtoResUserProfileFullProps) {
     super();
-    this.body = body;
+    this.status = props.status;
+    this.body = props.body;
   }
 
-  static create<T = TDtoResUserProfileFullJson>(raw: T, fieldPath = "DtoResUserProfile"): Result<DtoResUserProfile, Exceptions> {
+  static create<T = TDtoResUserProfileJson>(raw: T, fieldPath = "DtoResUserProfile"): Result<DtoResUserProfile, Exceptions> {
     const result = userProfileValidator.create(raw, fieldPath);
     if (isFailure(result)) return result;
-    return ok(new DtoResUserProfile(result.value));
+    return ok(new DtoResUserProfile({ status: FHttpStatus.createOrThrow(OHttpStatus.OK), body: result.value }));
   }
 
   static fromDomain(domain: User): Result<DtoResUserProfile, Exceptions> {

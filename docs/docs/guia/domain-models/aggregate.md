@@ -5,13 +5,13 @@ sidebar_position: 4
 
 # Aggregate
 
-Um **Aggregate** e uma Entity que atua como raiz de consistencia e emite eventos de dominio. Toda modificacao de estado no agregado pode gerar um ou mais `DomainEvent` que serao consumidos por outros componentes do sistema.
+Um **Aggregate** é uma Entity que atua como raiz de consistência e emite eventos de domínio. Toda modificação de estado no agregado pode gerar um ou mais `DomainEvent` que serão consumidos por outros componentes do sistema.
 
 ## Assinatura
 
 ```typescript
 abstract class Aggregate<
-  TProps extends IEntityPropsBase,
+  TProps extends IEntityProps,
   TPropsJson = unknown,
 > extends Entity<TProps, TPropsJson> {
   private _domainEvents: DomainEvent[] = [];
@@ -21,64 +21,63 @@ abstract class Aggregate<
   // Adiciona evento (protegido — somente subclasses)
   protected addDomainEvent(event: DomainEvent): void;
 
-  // Retorna copia congelada dos eventos
+  // Retorna cópia congelada dos eventos
   public getDomainEvents(): ReadonlyArray<DomainEvent>;
 
-  // Limpa todos os eventos (apos publicacao)
+  // Limpa todos os eventos (após publicação)
   public clearDomainEvents(): void;
 }
 ```
 
 ## Domain Events
 
-### Metodos do Aggregate
+### Métodos do Aggregate
 
-| Metodo | Visibilidade | Descricao |
+| Método | Visibilidade | Descrição |
 |--------|-------------|-----------|
-| `addDomainEvent(event)` | `protected` | Adiciona um evento a lista interna. Somente a propria classe pode emitir eventos |
+| `addDomainEvent(event)` | `protected` | Adiciona um evento à lista interna. Somente a própria classe pode emitir eventos |
 | `getDomainEvents()` | `public` | Retorna um `ReadonlyArray` congelado (`Object.freeze`) com todos os eventos pendentes |
-| `clearDomainEvents()` | `public` | Limpa a lista de eventos. Deve ser chamado apos a publicacao dos eventos |
+| `clearDomainEvents()` | `public` | Limpa a lista de eventos. Deve ser chamado após a publicação dos eventos |
 
 ### `DomainEvent<TPayload>`
 
-Classe abstrata que representa um evento de dominio:
+Classe abstrata que representa um evento de domínio. Toda subclasse concreta define `_classInfo` e `queueName`:
 
 ```typescript
-abstract class DomainEvent<TPayload = Record<string, unknown>> {
+abstract class DomainEvent<
+  TPayload = Record<string, unknown>,
+> extends ClassDomainModels<TDomainEventProps, TDomainEventJson> {
   readonly id: FId;                         // UUID v7 (gerado automaticamente)
   readonly eventName: FString;              // Nome do evento
   readonly payload: TPayload;               // Dados do evento
-  readonly occurredAt: FDateTimeISOZMillis; // Momento da ocorrencia
+  readonly occurredAt: FDateTimeISOZMillis; // Momento da ocorrência
   readonly version: FString;                // "1.0.0"
   abstract readonly queueName: FString;     // Fila de destino
 
   protected constructor(eventName: string, payload: TPayload, occurredAt?: Date);
 
-  toJSON(): {
-    id: string;
-    eventName: string;
-    payload: TPayload;
-    occurredAt: string; // ISO string
-    version: string;
-    queueName: string;
-  };
+  // Dois eventos da mesma classe são iguais quando têm o mesmo id
+  equals(input: ClassDomainModels<TDomainEventProps, TDomainEventJson>): boolean;
 }
 ```
 
+`toJSON()` e `serialize()` são herdados de `ClassDomainModels` e incluem o `payload`. O tipo de retorno (`TDomainEventJson`) declara os outros campos, mas não o `payload`: para ler o payload com tipo, use `event.payload`.
+
 **Campos:**
-- `id` — UUID v7 gerado automaticamente, garante unicidade e ordenacao temporal
+- `id` — UUID v7 gerado automaticamente, garante unicidade e ordenação temporal
 - `eventName` — nome descritivo do evento (ex.: `"pedido.criado"`)
-- `payload` — dados arbitrarios tipados pelo generico `TPayload`
-- `occurredAt` — timestamp do evento (padrao: `new Date()`)
-- `version` — versao do schema do evento, fixo em `"1.0.0"`
-- `queueName` — abstrato, deve ser definido pela subclasse (nome da fila/topico de destino)
+- `payload` — dados arbitrários tipados pelo genérico `TPayload`
+- `occurredAt` — timestamp do evento (padrão: `new Date()`)
+- `version` — versão do schema do evento, fixo em `"1.0.0"`
+- `queueName` — abstrato, deve ser definido pela subclasse (nome da fila/tópico de destino)
 
 ## Exemplo completo
 
 ```typescript
-import { Aggregate, IEntityPropsBase, DomainEvent, FId, FString, FInt } from "tyforge";
+import { Aggregate, DomainEvent, FId, FString, FInt } from "tyforge";
+import type { IEntityProps } from "tyforge";
 
-// 1. Defina o evento de dominio
+// 1. Defina o evento de domínio
 interface TEventPedidoCriadoPayload extends Record<string, unknown> {
   pedidoId: string;
   clienteNome: string;
@@ -95,7 +94,7 @@ class EventPedidoCriado extends DomainEvent<TEventPedidoCriadoPayload> {
 }
 
 // 2. Defina os tipos do agregado
-interface IPedidoProps extends IEntityPropsBase {
+interface IPedidoProps extends IEntityProps {
   id?: FId;
   cliente: FString;
   total: FInt;
@@ -129,7 +128,7 @@ class Pedido extends Aggregate<IPedidoProps, IPedidoJson> {
   static criar(props: IPedidoProps): Pedido {
     const pedido = new Pedido(props);
 
-    // Emitir evento de dominio
+    // Emitir evento de domínio
     pedido.addDomainEvent(EventPedidoCriado.create({
       pedidoId: pedido.id?.getValue() ?? "",
       clienteNome: pedido.cliente.getValue(),
@@ -155,23 +154,23 @@ console.log(eventos[0].toJSON());
 // {
 //   id: "uuid-v7",
 //   eventName: "pedido.criado",
-//   payload: { pedidoId: "...", clienteNome: "Maria Silva", total: 15000 },
 //   occurredAt: "2024-01-15T10:30:00.000Z",
 //   version: "1.0.0",
+//   payload: { pedidoId: "...", clienteNome: "Maria Silva", total: 15000 },
 //   queueName: "pedidos.criado"
 // }
 
-// Limpar apos publicacao
+// Limpar após publicação
 pedido.clearDomainEvents();
 pedido.getDomainEvents().length; // 0
 ```
 
-## Fluxo tipico de domain events
+## Fluxo típico de domain events
 
-1. O Aggregate executa uma operacao de negocio
-2. Dentro da operacao, chama `this.addDomainEvent(EventMeuEvento.create(...))`
-3. O repositorio (ou unit of work) persiste o agregado
-4. Apos persistencia bem-sucedida, publica os eventos via `getDomainEvents()`
+1. O Aggregate executa uma operação de negócio
+2. Dentro da operação, chama `this.addDomainEvent(EventMeuEvento.create(...))`
+3. O repositório (ou unit of work) persiste o agregado
+4. Após persistência bem-sucedida, publica os eventos via `getDomainEvents()`
 5. Chama `clearDomainEvents()` para limpar a fila
 
-Esse padrao garante que eventos so sejam publicados apos a persistencia ter sucesso, evitando inconsistencias entre estado e eventos.
+Esse padrão garante que eventos só sejam publicados após a persistência ter sucesso, evitando inconsistências entre estado e eventos.

@@ -9,7 +9,7 @@ Esta página documenta as medidas de hardening de segurança implementadas na in
 
 ## Prototype pollution
 
-O TyForge protege contra prototype pollution em dois pontos críticos onde dados externos são usados como chaves de objetos:
+O TyForge protege contra prototype pollution nos pontos críticos onde dados externos são usados como chaves de objetos:
 
 ### batch-schema-codec.ts
 
@@ -25,6 +25,10 @@ export function decodeSchema(encoded: TEncodedSchema): ISchema {
 
 Nenhum campo é descartado em silêncio, pois isso pularia a validação dele. Uma classe que o worker não conhece faz `encodeSchema()` lançar erro, e o `batchCreate()` valida o lote na thread principal.
 
+### Campos de mapa (`isMap: true`)
+
+As chaves de um mapa vêm do input. As chaves `__proto__`, `constructor` e `prototype` são ignoradas, e as demais são validadas pelo `keyType` do campo (padrão: `FMapKey`).
+
 ### ToolObjectTransform.unflatten()
 
 O método `unflatten()` reconstrói objetos a partir de chaves com notação de ponto (ex: `"user.name"` -> `{ user: { name: ... } }`). Chaves que contenham segmentos perigosos são silenciosamente ignoradas:
@@ -33,19 +37,19 @@ O método `unflatten()` reconstrói objetos a partir de chaves com notação de 
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 // During key segment processing:
-if (keys.some(k => DANGEROUS_KEYS.has(k))) continue;
+if (keys.some((k) => DANGEROUS_KEYS.has(k))) continue;
 ```
 
 Isso previne que inputs como `"__proto__.polluted"` modifiquem o prototype chain de qualquer objeto.
 
 ## Prevenção de command injection
 
-Todos os comandos executados pelo sistema de pre-commit usam `execFileSync` com array de argumentos separados — nunca `execSync` com interpolação de strings:
+Os comandos do sistema de pre-commit usam `execFileSync` ou `spawnSync` com array de argumentos separados — nunca `execSync` com interpolação de strings:
 
 ```typescript
 // Correto: argumentos separados, sem shell
 execFileSync("npm", ["run", "typecheck"], {
-  stdio: "pipe", encoding: "utf-8", timeout: 120000,
+  cwd: this.repoRoot(), stdio: "pipe", encoding: "utf-8", timeout: 120000,
 });
 
 // Nunca: interpolação de strings com shell
@@ -54,11 +58,11 @@ execFileSync("npm", ["run", "typecheck"], {
 
 `execFileSync` executa o binário diretamente sem invocar um shell intermediário. Isso elimina a possibilidade de injeção de comandos via metacaracteres do shell (`; && | $()` etc.), mesmo que algum argumento contenha caracteres especiais.
 
-Essa regra se aplica a todos os checks em `src/pre-commit/checks/` e aos métodos auxiliares da classe base `Check` (`findFiles`, `isDockerAvailable`).
+Essa regra se aplica aos checks em `packages/tyforge/src/pre-commit/checks/` e aos métodos auxiliares da classe base `Check` (`findFiles`, `isDockerAvailable`). O `CheckFormat` e o `ToolGit` usam `execSync`, mas com um comando constante, sem nenhum dado externo.
 
 ## Symlink traversal
 
-O `ToolFileDiscovery` (`src/tools/file-discovery.tool.ts`) percorre diretórios recursivamente para buscar arquivos por extensão. O método `walkDirectory` ignora symlinks explicitamente:
+O `ToolFileDiscovery` (`packages/guard/src/cli/file-discovery.tool.ts`) percorre diretórios recursivamente para buscar arquivos por extensão. O método `walkDirectory` ignora symlinks explicitamente:
 
 ```typescript
 private walkDirectory(dir: string): string[] {
@@ -73,7 +77,7 @@ Sem essa verificação, um symlink malicioso poderia apontar para fora do `rootD
 
 ## Numeric overflow
 
-O `TypeGuard` (`src/tools/type_guard.ts`) rejeita `Infinity` e `-Infinity` em todas as validações numéricas usando `Number.isFinite()`:
+O `TypeGuard` (`packages/tyforge/src/tools/type_guard.ts`) rejeita `Infinity` e `-Infinity` em todas as validações numéricas usando `Number.isFinite()`:
 
 ```typescript
 if (typeof value !== "number" || isNaN(value) || !Number.isFinite(value)) {
@@ -114,15 +118,15 @@ O `SchemaBuilder` tem um limite configurável de profundidade para schemas aninh
 ```typescript
 private static _maxDepth = 50;
 
-// During schema compilation:
-if (depth >= SchemaBuilder.maxDepth) {
+// SchemaCompiler.compile() receives the limit as this.maxDepth:
+if (depth >= this.maxDepth) {
   throw new Error(
-    `Schema nesting exceeds maximum depth of ${SchemaBuilder.maxDepth} at path: ${basePath}`
+    `Schema nesting exceeds maximum depth of ${this.maxDepth} at path: ${basePath}`,
   );
 }
 ```
 
-O valor pode ser ajustado via `SchemaBuilder.maxDepth = N`, mas deve ser um inteiro positivo.
+O valor pode ser ajustado via `SchemaBuilder.maxDepth = N` antes do `SchemaBuilder.compile()`, mas deve ser um inteiro positivo. O schema é analisado na primeira validação, então o erro aparece na primeira chamada a `create()`, `assign()` ou `batchCreate()`, e não em `compile()`.
 
 Ambas as proteções previnem stack overflow causado por objetos com referência circular ou schemas excessivamente profundos.
 
@@ -149,9 +153,11 @@ const timeout = Math.max(1000, Math.min(options.workerTimeout ?? 30000, 300000))
 
 O worker também valida independentemente: rejeita chunks com mais de 100000 items, mesmo que o orquestrador tente enviar mais.
 
+O `batchCreate` só usa workers com `concurrency` maior que 1. Se o processamento paralelo falhar por qualquer motivo, inclusive timeout, o lote inteiro é validado de novo na thread principal, em modo sequencial.
+
 ## Worker thread safety
 
-O processamento paralelo (`src/schema/batch-parallel.ts`) implementa múltiplas camadas de segurança para workers:
+O processamento paralelo (`packages/tyforge/src/schema/batch-parallel.ts`) implementa múltiplas camadas de segurança para workers:
 
 ### Cleanup garantido
 
@@ -186,25 +192,25 @@ Os resultados dos workers são armazenados em um `Map<number, IWorkerResult>` in
 
 ### Terminação em cascata
 
-Se qualquer worker falhar com erro, todos os workers ativos são terminados imediatamente:
+Se qualquer worker falhar com erro, todos os workers ativos são terminados imediatamente, e o `batchCreate` refaz o lote em modo sequencial:
 
 ```typescript
 try {
   await Promise.all(workerPromises);
 } catch (err) {
-  await Promise.all(activeWorkers.map(w => w.terminate()));
+  await Promise.all(activeWorkers.map((w) => w.terminate()));
   throw err;
 }
 ```
 
 ## CSP hash generation
 
-O script `docs/generate-csp.js` fortalece a Content Security Policy da documentação substituindo `'unsafe-inline'` por hashes SHA-256 exatos dos inline scripts gerados pelo Docusaurus.
+O script `docs/generate-csp.js` fortalece a Content Security Policy da documentação substituindo `'unsafe-inline'`, na diretiva `script-src`, por hashes SHA-256 exatos dos inline scripts gerados pelo Docusaurus.
 
 ### Fluxo
 
 1. Após o `npm run build`, o script percorre todos os HTMLs em `docs/build/`
-2. Extrai o conteúdo de cada `<script>` inline (sem atributo `src`)
+2. Extrai o conteúdo de cada `<script>` com corpo. Scripts que contêm o caractere `<` no corpo não são capturados pela expressão regular
 3. Calcula o hash SHA-256 de cada script e formata como `'sha256-<base64>'`
 4. Substitui `'unsafe-inline'` na diretiva `script-src` do `nginx.conf` pelos hashes coletados
 
@@ -241,12 +247,12 @@ O TyForge adota duas práticas para prevenir Cross-Site Scripting:
 
 ### Mensagens de exceção sem user input
 
-As mensagens de `ExceptionValidation` nunca incluem o valor fornecido pelo usuário — apenas o nome do campo e a descrição da regra violada. Isso evita que um atacante injete HTML/JavaScript via input que seria refletido em mensagens de erro na UI.
+As mensagens de `ExceptionValidation` (`detail`) nunca incluem o valor fornecido pelo usuário — apenas a descrição da regra violada. O nome do campo vai separado, em `field`. Isso evita que um atacante injete HTML/JavaScript via input que seria refletido em mensagens de erro na UI.
 
 Exemplo — o que o TyForge faz:
 
 ```
-"O campo 'email' deve ser um email válido"
+"Email deve ter formato válido"
 ```
 
 Exemplo — o que o TyForge **nunca** faz:
@@ -254,6 +260,8 @@ Exemplo — o que o TyForge **nunca** faz:
 ```
 "O valor '<script>alert(1)</script>' não é um email válido"
 ```
+
+A exceção são os campos com `isMap: true`: a chave do mapa vem do input e aparece em `field` (ex: `labels.minhaChave`). Ela é cortada em 64 caracteres e os caracteres de controle são escapados, mas o HTML não. Escape o `field` antes de exibi-lo em uma página.
 
 ### Campos sensíveis via expose
 

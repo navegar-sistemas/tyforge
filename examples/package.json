@@ -6,13 +6,13 @@
   "type": "module",
   "scripts": {
     "test": "tsx --test simple/__tests__/*.test.ts",
-    "test:rn": "cd react-native && node test.js"
+    "test:rn": "cd react-native && node test.mjs"
   },
   "devDependencies": {
     "@types/node": "25.5.0",
     "tsx": "4.23.16",
     "typescript": "6.0.2",
-    "tyforge": "0.4.0"
+    "tyforge": "0.4.1"
   },
   "engines": {
     "node": ">=24"

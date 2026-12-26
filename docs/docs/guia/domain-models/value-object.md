@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # Value Object
 
-Um **Value Object** e um objeto de dominio sem identidade propria. Dois Value Objects sao considerados iguais quando seus atributos sao estruturalmente identicos.
+Um **Value Object** é um objeto de domínio sem identidade própria. Dois Value Objects são considerados iguais quando seus atributos são estruturalmente idênticos.
 
 ## Assinatura
 
@@ -18,9 +18,9 @@ abstract class ValueObject<TProps, TPropsJson> extends ClassDomainModels<
 }
 ```
 
-## Comparacao estrutural
+## Comparação estrutural
 
-O metodo `equals()` compara Value Objects serializando ambos para JSON, no nível `"redacted"` (todos os campos visíveis), e comparando as strings resultantes:
+O método `equals()` compara Value Objects serializando ambos para JSON, no nível `"redacted"` (todos os campos visíveis), e comparando as strings resultantes:
 
 ```typescript
 equals(input: ClassDomainModels<TProps, TPropsJson>): boolean {
@@ -35,19 +35,19 @@ equals(input: ClassDomainModels<TProps, TPropsJson>): boolean {
 **Regras:**
 - Retorna `false` se `input` for nulo/undefined
 - Retorna `false` se os construtores forem diferentes
-- Compara a representacao JSON completa dos dois objetos, inclusive campos `private` e `redacted`
-- Todos os TypeFields sao desembrulhados para primitivos antes da comparacao
+- Compara a representação JSON completa dos dois objetos, inclusive campos `private` e `redacted`
+- Todos os TypeFields são desembrulhados para primitivos antes da comparação
 
 ## Quando usar Value Object vs Entity
 
-| Criterio | Value Object | Entity |
+| Critério | Value Object | Entity |
 |----------|-------------|--------|
-| **Identidade** | Nao possui — definido pelos atributos | Possui — definido pelo ID |
+| **Identidade** | Não possui — definido pelos atributos | Possui — definido pelo ID |
 | **Igualdade** | Por estrutura (todos os campos) | Por identidade (ID) |
-| **Ciclo de vida** | Substituivel — trocar por outro com mesmos valores | Rastreavel — persiste com mesmo ID |
-| **Exemplos** | Endereco, Dinheiro, Periodo, Coordenada | Usuario, Pedido, Conta, Produto |
+| **Ciclo de vida** | Substituível — trocar por outro com mesmos valores | Rastreável — persiste com mesmo ID |
+| **Exemplos** | Endereço, Dinheiro, Período, Coordenada | Usuário, Pedido, Conta, Produto |
 
-**Regra pratica:** se dois objetos com os mesmos valores sao intercambiaveis no dominio, use Value Object. Se precisam ser rastreados individualmente ao longo do tempo, use Entity.
+**Regra prática:** se dois objetos com os mesmos valores são intercambiáveis no domínio, use Value Object. Se precisam ser rastreados individualmente ao longo do tempo, use Entity.
 
 ## Exemplo
 
@@ -72,7 +72,7 @@ class Endereco extends ValueObject<IEnderecoProps, IEnderecoJson> {
   protected readonly _classInfo = {
     name: "Endereco",
     version: "1.0.0",
-    description: "Endereco completo",
+    description: "Endereço completo",
   };
 
   rua: FString;
@@ -91,7 +91,7 @@ class Endereco extends ValueObject<IEnderecoProps, IEnderecoJson> {
   }
 }
 
-// 3. Comparacao estrutural
+// 3. Comparação estrutural
 const end1 = Endereco.create({
   rua: FString.createOrThrow("Rua das Flores"),
   numero: FInt.createOrThrow(100),
@@ -111,6 +111,6 @@ const json = end1.toJSON();
 // { rua: "Rua das Flores", numero: 100, cidade: "Curitiba" }
 ```
 
-## Heranca
+## Herança
 
-`ValueObject` e a classe base para `Dto`, que adiciona campos especificos para transporte HTTP. Veja [Dto](/guia/domain-models/dto) para mais detalhes.
+`ValueObject` é a classe base para `Dto`, `DtoReq` e `DtoRes`, usados no transporte de dados, e para `Paginated`. Veja [Dto](/guia/domain-models/dto) para mais detalhes.

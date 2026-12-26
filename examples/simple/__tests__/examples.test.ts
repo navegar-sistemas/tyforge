@@ -686,7 +686,7 @@ describe("14 — Repository + Paginação", () => {
     async findAll(params?: IPaginationParams): ResultPromise<Paginated<TestUser>, Exceptions> {
       const all = [...this.storage.values()];
       const page = params?.page.getValue() ?? 1;
-      const pageSize = params?.pageSize.getValue() ?? all.length;
+      const pageSize = params?.pageSize.getValue() ?? 100;
       const start = (page - 1) * pageSize;
       const items: TestUser[] = [];
       for (const d of all.slice(start, start + pageSize)) {
@@ -697,8 +697,8 @@ describe("14 — Repository + Paginação", () => {
       const paginated = Paginated.create<unknown, TestUser>({
         items,
         totalItems: all.length,
-        page: params?.page.getValue() ?? 1,
-        pageSize: params?.pageSize.getValue() ?? all.length,
+        page,
+        pageSize,
       });
       return paginated;
     }
@@ -773,7 +773,7 @@ describe("14 — Repository + Paginação", () => {
     assert.equal(found.value.name.getValue(), "Maria");
   });
 
-  it("findAll sem paginação retorna todos", async () => {
+  it("findAll sem paginação retorna a primeira página", async () => {
     const repo = new TestRepo();
     for (let i = 0; i < 5; i++) {
       const u = TestUser.create(`User${i}`, `u${i}@test.com`);
@@ -784,6 +784,27 @@ describe("14 — Repository + Paginação", () => {
     assertSuccess(all);
     assert.equal(all.value.items.length, 5);
     assert.equal(all.value.totalItems.getValue(), 5);
+  });
+
+  it("findAll sem paginação em repositório vazio", async () => {
+    const all = await new TestRepo().findAll();
+    assertSuccess(all);
+    assert.equal(all.value.items.length, 0);
+    assert.equal(all.value.totalPages.getValue(), 0);
+  });
+
+  it("findAll sem paginação limita a página a 100 itens", async () => {
+    const repo = new TestRepo();
+    for (let i = 0; i < 101; i++) {
+      const u = TestUser.create(`User${i}`, `u${i}@test.com`);
+      assertSuccess(u);
+      await repo.create(u.value);
+    }
+    const all = await repo.findAll();
+    assertSuccess(all);
+    assert.equal(all.value.items.length, 100);
+    assert.equal(all.value.totalItems.getValue(), 101);
+    assert.equal(all.value.totalPages.getValue(), 2);
   });
 
   it("findAll com paginação", async () => {
@@ -854,14 +875,15 @@ describe("15 — Mapper + DtoRes", () => {
   interface TRespFullProps extends TDtoResProps { body: TRespProps }
   interface TRespFullJson extends TDtoResPropsJson { body: TRespJson }
 
-  class DtoTestResponse extends DtoRes<TRespFullProps, TRespFullJson> {
+  class DtoTestResponse extends DtoRes<TRespFullProps, TRespFullJson> implements TRespFullProps {
+    readonly status: FHttpStatus;
     readonly body: TRespProps;
     protected readonly _classInfo = { name: "DtoResp", version: "1.0.0", description: "Response" };
-    private constructor(body: TRespProps) { super(); this.body = body; }
+    private constructor(props: TRespFullProps) { super(); this.status = props.status; this.body = props.body; }
     static create(data: TRespJson): Result<DtoTestResponse, Exceptions> {
       const r = respValidator.create(data);
       if (isFailure(r)) return r;
-      return ok(new DtoTestResponse(r.value));
+      return ok(new DtoTestResponse({ status: FHttpStatus.createOrThrow(OHttpStatus.OK), body: r.value }));
     }
   }
 
@@ -875,7 +897,7 @@ describe("15 — Mapper + DtoRes", () => {
   it("toPersistence converte Aggregate para JSON", () => {
     const user = MapperTestUser.assign({ id: "019d0863-5d45-7246-b6d0-de5098bfd12e", name: "Maria", email: "maria@test.com", age: 28, status: "active" });
     assertSuccess(user);
-    const json = user.value.toJSON();
+    const json = user.value.serialize("redacted");
     assert.equal(json.name, "Maria");
     assert.equal(typeof json.id, "string");
   });
@@ -884,6 +906,7 @@ describe("15 — Mapper + DtoRes", () => {
     const resp = DtoTestResponse.create({ id: "abc", fullName: "Maria Silva", isAdult: true });
     assertSuccess(resp);
     const json = resp.value.toJSON();
+    assert.equal(json.status, OHttpStatus.OK);
     assert.ok(json.body);
     assert.equal(json.body.fullName, "Maria Silva");
   });

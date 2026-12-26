@@ -15,7 +15,9 @@ Primitivos (request) → DtoReq valida → TypeFields → Entity recebe
 Nunca declarar types manualmente. Sempre inferir do schema:
 
 ```typescript
-import { FIdSeq, FString, FMoney, FDateISODate } from "tyforge";
+import {
+  SchemaBuilder, FIdSeq, FString, FMoney, FDateISODate,
+} from "tyforge";
 import type { ISchema, InferProps, InferJson } from "tyforge";
 
 const extractItemSchema = {

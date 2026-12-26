@@ -9,12 +9,13 @@ O sistema de tipos do TyForge infere automaticamente os tipos de entrada (JSON) 
 
 ## IFieldConfig
 
-Interface que define a configuração de um campo individual no schema:
+Tipo que define a configuração de um campo individual no schema. No código ele é uma união de três formas (simples, array e mapa); a versão abaixo junta todas as propriedades:
 
 ```typescript
 interface IFieldConfig {
   type: IValueObjectStatic<unknown, TypeField<unknown>>
       | IEntityStatic<Entity<IEntityProps, unknown>>
+      | ICreatableStatic
       | ISchema;
   required?: boolean;       // padrão: true
   isArray?: boolean;        // padrão: false
@@ -32,7 +33,7 @@ interface IFieldConfig {
 
 | Propriedade | Tipo | Descrição |
 |---|---|---|
-| `type` | TypeField, Entity ou objeto inline | O tipo do campo — define como ele será validado |
+| `type` | TypeField, Entity, Value Object (ou outra classe com `create()` estático) ou objeto inline | O tipo do campo — define como ele será validado |
 | `required` | `boolean` | Se o campo é obrigatório. Padrão: `true` |
 | `isArray` | `boolean` | Se o campo aceita um array de valores. Padrão: `false` |
 | `isMap` | `true` | Se o campo aceita um objeto com chaves livres, em que cada valor segue o `type` |
@@ -40,7 +41,7 @@ interface IFieldConfig {
 | `expose` | `TExposeLevel` | Nível de exposição do campo para serialização (veja abaixo) |
 | `label` | `string` | Rótulo legível para o campo (ex: para documentação de API) |
 | `description` | `string` | Descrição detalhada do campo |
-| `validate` | `object` | Sobrescrita do nível de validação por campo (opções: `create` e `assign`) |
+| `validate` | `object` | Sobrescrita do nível de validação por campo (opções: `create` e `assign`, veja abaixo) |
 
 ### TExposeLevel
 
@@ -72,25 +73,27 @@ Um campo é incluído no JSON se seu `getVisibilityLevel(campo.expose)` for **me
 
 ### Propriedade validate por campo
 
-A propriedade `validate` permite sobrescrever o nível de validação global para um campo específico:
+A propriedade `validate` permite escolher, para um campo específico, qual método do TypeField é chamado em cada modo. Com `"full"` é o `create()`; com `"type"` ou `"none"` é o `assign()`:
 
 ```typescript
 const schema = {
-  name: { type: FString },                                      // usa nível global
-  email: { type: FEmail, validate: { create: "full" } },        // sempre full no create
-  legacyField: { type: FString, validate: { assign: "none" } }, // sem validação no assign
+  name: { type: FString },                                  // usa o nível global
+  email: { type: FEmail, validate: { assign: "full" } },    // regras do create() também no assign
+  legacyEmail: { type: FEmail, validate: { create: "type" } }, // sem as regras do create()
 } satisfies ISchema;
 ```
 
-Os níveis possíveis são `"full"`, `"type"` e `"none"`, conforme documentado na [configuração global](/guia/config/configuracao-global).
+Os níveis possíveis são `"full"`, `"type"` e `"none"`. Dentro do método escolhido, as regras aplicadas continuam sendo as do nível global (`TypeField.createLevel` ou `TypeField.assignLevel`), conforme documentado na [configuração global](/guia/config/configuracao-global). Por isso, em um campo, `"type"` e `"none"` têm o mesmo efeito.
 
 ## ISchema
 
-Representa um objeto aninhado dentro do schema, sem o wrapper `{ type: ... }`. Cada chave contem outro campo ou sub-objeto:
+Representa um objeto aninhado dentro do schema, sem o wrapper `{ type: ... }`. Cada chave contém outro campo ou sub-objeto:
 
 ```typescript
+type SchemaEntry = IFieldConfig | ISchema | [IFieldConfig];
+
 interface ISchema {
-  [key: string]: ISchemaFieldConfig | ISchema;
+  [key: string]: SchemaEntry;
 }
 ```
 
@@ -100,10 +103,10 @@ interface ISchema {
 import { FString } from 'tyforge';
 import type { ISchema } from 'tyforge';
 
-// 'address' é um Schema — não possui { type: ... }
+// 'address' é um ISchema — não possui { type: ... }
 const schema = {
-  name: { type: FString, required: true },     // ISchemaFieldConfig
-  address: {                                     // Schema
+  name: { type: FString, required: true },     // IFieldConfig
+  address: {                                     // ISchema
     street: { type: FString, required: true },
     city: { type: FString, required: true },
   },
@@ -123,11 +126,14 @@ type InferJson<TSchema extends ISchema>
 | Definição no Schema | Tipo Inferido |
 |---|---|
 | `{ type: FString, required: true }` | `string` (obrigatório) |
-| `{ type: FInt, required: false }` | `number?` (opcional) |
+| `{ type: FInt, required: false }` | `(string \| number)?` (opcional) |
 | `{ type: FEmail, required: true, isArray: true }` | `string[]` (obrigatório) |
-| `{ type: FBoolean, required: false, isArray: true }` | `boolean[]?` (opcional) |
+| `{ type: FBoolean, required: false, isArray: true }` | `(string \| boolean)[]?` (opcional) |
+| `{ type: FString, isMap: true }` | `Record<string, string>` (obrigatório) |
 | Objeto inline | Recursão para sub-tipo |
-| `{ type: MinhaEntity, required: true }` | `unknown` (Entities usam unknown) |
+| `{ type: MinhaEntity, required: true }` | `TPropsJson` da Entity (`unknown` se ela não o informar) |
+
+O tipo inferido une o primitivo do TypeField e o tipo retornado por `formatted()`. Por isso `FInt` resulta em `string | number` e `FBoolean` em `string | boolean`. Em tempo de execução, só o primitivo é aceito: `create()` rejeita `"30"` em um `FInt`.
 
 **Exemplo:**
 
@@ -147,8 +153,8 @@ type UserJson = InferJson<typeof userSchema>;
 // {
 //   name: string;
 //   email: string;
-//   age?: number;
-//   active: boolean;
+//   age?: string | number;
+//   active: string | boolean;
 // }
 ```
 
@@ -167,6 +173,7 @@ type InferProps<TSchema extends ISchema>
 | `{ type: FString, required: true }` | `FString` (obrigatório) |
 | `{ type: FInt, required: false }` | `FInt?` (opcional) |
 | `{ type: FEmail, required: true, isArray: true }` | `FEmail[]` (obrigatório) |
+| `{ type: FString, isMap: true }` | `Record<string, FString>` (obrigatório) |
 | Objeto inline | Recursão para sub-tipo com instâncias |
 | `{ type: MinhaEntity, required: true }` | `MinhaEntity` (instância da entidade) |
 
@@ -209,7 +216,7 @@ const schema = {
 type JsonType = InferJson<typeof schema>;
 // {
 //   tags: string[];
-//   scores?: number[];
+//   scores?: (string | number)[];
 // }
 
 type PropsType = InferProps<typeof schema>;
@@ -221,7 +228,7 @@ type PropsType = InferProps<typeof schema>;
 
 ## Inferência com Objetos Aninhados
 
-Objetos inline (sem wrapper `{ type: ... }`) sao tratados recursivamente. O tipo inferido reflete a estrutura aninhada:
+Objetos inline (sem wrapper `{ type: ... }`) são tratados recursivamente. O tipo inferido reflete a estrutura aninhada:
 
 ```typescript
 import { FString } from 'tyforge';
@@ -265,10 +272,10 @@ type PropsType = InferProps<typeof schema>;
 
 ## Entidades no Schema
 
-Entidades que implementam a interface `EntityStatic` podem ser usadas diretamente como tipo de campo. A interface requer um método estático `create`:
+Entidades que implementam a interface `IEntityStatic` podem ser usadas diretamente como tipo de campo. A interface requer um método estático `create`:
 
 ```typescript
-interface EntityStatic<TInstance extends Entity<IEntityPropsBase, unknown>> {
+interface IEntityStatic<TInstance extends Entity<IEntityProps, unknown>> {
   create(value: unknown, fieldPath?: string): Result<TInstance, Exceptions>;
 }
 ```
@@ -334,8 +341,8 @@ type CadastroJson = InferJson<typeof cadastroSchema>;
 // {
 //   nome: string;
 //   email: string;
-//   idade?: number;
-//   ativo: boolean;
+//   idade?: string | number;
+//   ativo: string | boolean;
 //   tags?: string[];
 //   endereco: {
 //     rua: string;
@@ -380,7 +387,7 @@ if (isSuccess(result)) {
   // props.email.getValue()    -> 'ana@empresa.com'
   // props.idade               -> undefined (campo opcional não enviado)
   // props.ativo.getValue()    -> true
-  // props.tags![0].getValue() -> 'admin'
+  // props.tags?.[0].getValue() -> 'admin'
   // props.endereco.rua.getValue() -> 'Av. Paulista, 1000'
 }
 ```

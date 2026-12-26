@@ -54,7 +54,7 @@ const features: FeatureCard[] = [
   },
   {
     title: 'Exceptions',
-    description: 'Tipos de exceção RFC 7807 com stack trace lazy e factory methods para cenários comuns.',
+    description: 'Tipos de exceção RFC 7807 com factory methods para cenários comuns.',
   },
   {
     title: 'Type-Safe',

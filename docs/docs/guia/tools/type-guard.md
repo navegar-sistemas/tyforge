@@ -15,18 +15,18 @@ import { TypeGuard } from "tyforge";
 
 ## Verificação de tipos
 
-Todos os métodos de verificação recebem `(value: unknown, fieldPath: string)` e retornam `Result<true, ExceptionValidation>`. A exceção é `isString`, que retorna `Result<string, ExceptionValidation>` com o valor já trimado.
+Os métodos desta seção recebem `(value: unknown, fieldPath: string)` e retornam `Result<true, ExceptionValidation>`. A exceção é `isString`, que retorna `Result<string, ExceptionValidation>` com o valor já trimado.
 
 ### isString
 
-Verifica se o valor é uma string, aplica `trim()` e valida comprimento.
+Verifica se o valor é uma string, aplica `trim()` e valida comprimento quando `min` ou `max` são informados.
 
 ```typescript
 static isString(
   value: unknown,
   fieldPath: string,
-  min?: number,      // padrão: 1
-  max?: number,      // padrão: Number.MAX_SAFE_INTEGER
+  min?: number,      // sem limite se omitido
+  max?: number,      // sem limite se omitido
 ): Result<string, ExceptionValidation>
 ```
 
@@ -35,13 +35,15 @@ Retorna a string trimada no campo `value` em caso de sucesso:
 ```typescript
 const result = TypeGuard.isString(input, "name", 1, 100);
 if (result.success) {
-  const trimmed: string = result.value; // string já sem espaços extras
+  const trimmed: string = result.value; // string já sem espaços nas pontas
 }
 ```
 
+Para preservar os espaços (ex.: senhas), use [`extractString`](#extractstring).
+
 ### isNumber
 
-Verifica se o valor é um número válido (não `NaN`), com limites opcionais e precisão decimal.
+Verifica se o valor é um número válido (não `NaN` e finito), com limites opcionais e precisão decimal.
 
 ```typescript
 static isNumber(
@@ -187,6 +189,14 @@ if (TypeGuard.isCallable(handler)) {
 }
 ```
 
+### isNullish
+
+Verifica se o valor é `null` ou `undefined`. Funciona como type guard:
+
+```typescript
+static isNullish(value: unknown): value is null | undefined
+```
+
 ## Extração de valores
 
 Métodos que retornam `Result<T, ExceptionValidation>` com o valor tipado, não apenas `Result<true>`. Úteis quando você precisa do valor extraído após a validação.
@@ -226,9 +236,24 @@ if (result.success) {
 }
 ```
 
+### extractString
+
+Extrai uma string sem alterar o valor (não aplica `trim()`):
+
+```typescript
+static extractString(value: unknown, fieldPath: string): Result<string, ExceptionValidation>
+```
+
+```typescript
+const result = TypeGuard.extractString(input, "password");
+if (result.success) {
+  const password: string = result.value;
+}
+```
+
 ### extractNumber
 
-Extrai um número com limites opcionais:
+Extrai um número finito com limites opcionais:
 
 ```typescript
 static extractNumber(
@@ -255,7 +280,7 @@ Verifica se um valor é uma **chave** válida de um objeto enum:
 ```typescript
 static isEnumKey<T extends object>(
   enumObj: T,
-  value: string | number,
+  value: unknown,
   fieldPath: string,
 ): Result<true, ExceptionValidation>
 ```
@@ -359,8 +384,10 @@ TypeGuard.isHex("hello", "hash");           // err(...)
 | `isMap` | `Result<true>` | Map |
 | `isRecord` | `value is Record` | Type guard para Record |
 | `isCallable` | `value is Function` | Type guard para Function |
+| `isNullish` | `value is null \| undefined` | Type guard para null ou undefined |
 | `extractBoolean` | `Result<boolean>` | Extrai booleano tipado |
 | `extractArray` | `Result<unknown[]>` | Extrai array tipado |
+| `extractString` | `Result<string>` | Extrai string tipada, sem `trim()` |
 | `extractNumber` | `Result<number>` | Extrai número tipado |
 | `isEnumKey` | `Result<true>` | Chave de enum |
 | `isEnumValue` | `Result<true>` | Valor de enum |

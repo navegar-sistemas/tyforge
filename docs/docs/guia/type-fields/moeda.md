@@ -29,6 +29,8 @@ const result = FMoney.create(1050);
 const valor = FMoney.createOrThrow(1050);
 valor.getValue(); // 1050 (centavos)
 valor.toDecimal(); // 10.50
+valor.formatted(); // "10.50"
+valor.formattedCurrency(); // "$10.50"
 ```
 
 ### Criação a partir de decimal
@@ -85,6 +87,8 @@ a.isZero();         // false
 
 **Métodos estáticos:**
 - `create(cents)` — cria a partir de centavos (inteiro)
+- `assign(cents)` — hidrata a partir de centavos (banco de dados)
+- `formCreate(raw)` / `formAssign(raw)` — aceitam os centavos como string de formulário (`"1050"`)
 - `createOrThrow(cents)` — cria ou lança exceção
 - `fromDecimal(value)` — converte valor decimal para centavos (ex: 10.50 -> 1050)
 - `zero()` — cria instância com valor zero
@@ -93,6 +97,8 @@ a.isZero();         // false
 - `add(other)` — soma centavos e retorna novo `FMoney`
 - `subtract(other)` — subtrai centavos e retorna novo `FMoney`
 - `toDecimal()` — converte centavos para decimal (ex: 1050 -> 10.50)
+- `formatted(target?)` — valor decimal com 2 casas e separadores do locale (`"1.234,50"` com `localeDisplay: "br"`)
+- `formattedCurrency(target?)` — igual a `formatted()`, com o símbolo da moeda (`"$10.50"` em `us`, `"R$ 10,50"` em `br`)
 - `isZero()`, `isPositive()`, `isNegative()` — verificações de sinal
 - `isGreaterThan(other)`, `isLessThan(other)`, `isEqualTo(other)` — comparações
 
@@ -146,7 +152,20 @@ zero.toDecimalValue(); // 0
 zero.formatted();      // "0.00"
 ```
 
-**Herança:** `FCurrency` estende `FMoney`, herdando todos os métodos de aritmética (`add`, `subtract`) e comparação (`isGreaterThan`, `isLessThan`, `isEqualTo`, `isZero`, `isPositive`, `isNegative`).
+### Entrada de formulário
+
+`formCreate()` aceita o valor decimal como string, com ou sem símbolo da moeda. `formAssign()` faz a mesma normalização, mas lê o número como centavos.
+
+```typescript
+import { FCurrency, isSuccess } from "tyforge";
+
+const preco = FCurrency.formCreate("R$ 1.234,56");
+if (isSuccess(preco)) {
+  preco.value.getValue(); // 123456
+}
+```
+
+**Herança:** `FCurrency` estende `FMoney`, herdando todos os métodos de aritmética (`add`, `subtract`) e comparação (`isGreaterThan`, `isLessThan`, `isEqualTo`, `isZero`, `isPositive`, `isNegative`). As operações `add`, `subtract` e `fromDecimal` retornam `FMoney`, não `FCurrency`.
 
 **Regras de validação:**
 - Herda todas as regras de `FMoney`

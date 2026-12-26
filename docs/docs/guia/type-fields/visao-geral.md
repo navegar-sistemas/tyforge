@@ -28,15 +28,14 @@ abstract class TypeField<TPrimitive, TFormatted = TPrimitive> {
 
   // Métodos de instância
   getValue(): TPrimitive;
-  formatted(): TFormatted;
-  formatted(target?: TFormatTarget): TFormatted;
+  abstract formatted(target?: TFormatTarget): TFormatted;
   equals(other?: TypeField<TPrimitive, TFormatted>): boolean;
   toString(): string;
   toInt(): Result<number, ExceptionValidation>;
   isEmpty(): boolean;
   toJSON(): TPrimitive | string;
-  getDescription(): string;
-  getShortDescription(): string;
+  abstract getDescription(): string;
+  abstract getShortDescription(): string;
   getDocumentationAux(): { value: TPrimitive; formatted: TFormatted; description: string };
 }
 ```
@@ -71,7 +70,7 @@ O método `createOrThrow()` lança a exceção diretamente, sendo útil em conte
 
 ### Métodos de formulário: `formCreate()` / `formAssign()`
 
-TypeFields numéricos e booleanos possuem métodos `formCreate()` e `formAssign()` que normalizam dados de formulário (sempre string) antes de validar:
+TypeFields numéricos, monetários e booleanos possuem métodos `formCreate()` e `formAssign()` que normalizam dados de formulário (sempre string) antes de validar:
 
 ```typescript
 // Formulário envia "42" como string
@@ -82,7 +81,7 @@ const bool = FBoolean.formCreate("true");
 // normaliza "true" → true, depois chama FBoolean.create(true)
 ```
 
-Disponível em: `FInt`, `FFloat`, `FMoney`, `FPageNumber`, `FPageSize`, `FBoolean`.
+Disponível em: `FInt`, `FFloat`, `FMoney`, `FCurrency`, `FPageNumber`, `FPageSize`, `FBoolean`.
 
 ### Níveis de validação (createLevel / assignLevel)
 
@@ -97,9 +96,11 @@ Esses níveis são definidos com valores padrão hardcoded e podem ser alterados
 
 | Nível | Descrição |
 |-------|-----------|
-| `"full"` | Validação completa: tipo + faixa/comprimento + enum |
-| `"type"` | Apenas verificação de tipo (sem faixa, comprimento ou enum) |
-| `"none"` | Nenhuma validação — valor aceito sem verificação |
+| `"full"` | Validação completa: tipo + faixa/comprimento + enum + regras do campo |
+| `"type"` | Verificação de tipo, sem faixa, comprimento nem as regras extras da maioria dos campos |
+| `"none"` | Pula `validateRules()`; o tipo continua verificado por `validateType()` |
+
+`validateType()` roda em todos os níveis. Por isso, campos de enum recusam valores fora do enum e campos de data recusam formatos inválidos mesmo com `"none"`. Os campos de URL e de GraphQL também mantêm a verificação de formato no nível `"type"`.
 
 ### Método `TypeField.configure()`
 
@@ -128,7 +129,7 @@ TypeField.configure({ localeDisplay: "br", localeRegion: "br", localeData: "br" 
 ```
 
 - `localeDisplay` controla formatação de exibição (`formatted()`, `formatNumber()`)
-- `localeRegion` controla regras de validação de negócio (bancário, documentos, estados)
+- `localeRegion` controla regras de validação de negócio (bancário, documentos, estados, CEP, telefone)
 - `localeData` controla formatação para API/persistência (`formatted("data")`)
 
 ### Validação em duas etapas: `validateType()` + `validateRules()`
@@ -165,7 +166,7 @@ A configuração é um tipo discriminado por `jsonSchemaType`. Cada tipo primiti
 | `"array"` | `minItems?`, `maxItems?` | Limites de itens no array |
 | `"Date"` | — | Verificação de tipo Date |
 
-Todos os configs possuem o campo opcional `serializeAsString` e `validateEnum` (para tipos com enum).
+Todos os configs possuem o campo opcional `serializeAsString`. Os configs de `string`, `number` e `boolean` aceitam também `validateEnum` (para tipos com enum).
 
 ### Validação por enum
 
@@ -185,6 +186,7 @@ protected static resolveEnum<E extends Record<string, string | number>>(
 |-----------|---------|
 | Prefixo `F` no nome da classe | `FString`, `FEmail`, `FId` |
 | Prefixo `T` no tipo primitivo | `TString`, `TEmail`, `TId` |
+| Sufixo `Formatted` no tipo formatado | `TStringFormatted`, `TEmailFormatted`, `TIdFormatted` |
 | Arquivo com sufixo `.typefield.ts` | `email.typefield.ts` |
 
 ## Exemplo: criando um TypeField customizado
@@ -258,7 +260,7 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
   }
 
   override formatted(): TCpfFormatted {
-    const v = this.getValue();
+    const v = this.getValue().replace(/\D/g, "");
     return `${v.slice(0, 3)}.${v.slice(3, 6)}.${v.slice(6, 9)}-${v.slice(9)}`;
   }
 
@@ -278,14 +280,14 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
 
 ## Próximos passos
 
-- [Strings](/guia/type-fields/string) — FString, FEmail, FPassword, FFullName, FDescription, FMapKey, FText, FBusinessName
+- [Strings](/guia/type-fields/string) — FString, FEmail, FPassword, FFullName, FDescription, FMapKey, FText, FBusinessName, FPhoneNumber, FZipCode
 - [Numéricos](/guia/type-fields/numerico) — FInt, FFloat, FPageNumber, FPageSize, FBoolInt
 - [Moeda](/guia/type-fields/moeda) — FMoney, FCurrency
-- [Datas](/guia/type-fields/data) — FDateTimeISOZMillis, FDateTimeISOZ, FDateISODate, FDateISOCompact
+- [Datas](/guia/type-fields/data) — FDateTimeISOZMillis, FDateTimeISOZ, FDateISODate, FDateISOCompact, FDateTimeISOCompact, FDateTimeISOFullCompact
 - [Identificadores](/guia/type-fields/identificador) — FIdentifier, FId, FIdSeq, FIdReq, FTraceId, FTransactionId, FDeviceId, FCorrelationId, FReconciliationId, FIdempotencyKey
 - [Documentos](/guia/type-fields/documento) — FDocumentId, FDocumentCpf, FDocumentCnpj, FDocumentCpfOrCnpj, FDocumentRg, FDocumentType, FDocumentStateRegistration, FDocumentMunicipalRegistration
-- [Bancário](/guia/type-fields/bancario) — FBankCode, FBankBranch, FBankAccountNumber, FBankNsu, FBankE2eId, FEmvQrCodePayload
+- [Bancário](/guia/type-fields/bancario) — FBankCode, FBankBranch, FBankAccountNumber, FBankAccountType, FBankNsu, FBankE2eId, FBoletoBarcode, FEmvQrCodePayload
 - [PIX](/guia/type-fields/pix) — FPixKey, FPixKeyType
-- [Segurança](/guia/type-fields/seguranca) — FApiKey, FBearer, FSignature, FPublicKeyPem, FCertificateThumbprint, FHashAlgorithm, FTotpCode, FTotpSecret
-- [Enums](/guia/type-fields/enums) — FPersonType, FGender, FMaritalStatus, FTransactionStatus, FAppStatus, FHttpStatus, FStateCode
-- [Outros](/guia/type-fields/outros) — FBoolean, FJson
+- [Segurança](/guia/type-fields/seguranca) — FApiKey, FBearer, FSignature, FPublicKeyPem, FCertificateThumbprint, FHashAlgorithm, FTotpCode, FTotpSecret, FTransactionPassword
+- [Enums](/guia/type-fields/enums) — FPersonType, FGender, FMaritalStatus, FTransactionStatus, FAppStatus, FHttpStatus, FHttpMethod, FHttpFormat, FFetchPolicy, FSortOrder, FStateCode
+- [Outros](/guia/type-fields/outros) — FBoolean, FJson, FUrlFull, FUrlOrigin, FUrlDns, FUrlPath, FUrlQuery, FGraphQLDocument, FGraphQLOperationName

@@ -3,27 +3,13 @@ import { ITypeFieldConfig } from "@tyforge/type-fields/_base/type-field.config";
 import { Result, ok, err, isFailure } from "@tyforge/result";
 import { ExceptionValidation } from "@tyforge/exceptions/validation.exception";
 import { TypeGuard } from "@tyforge/tools/type_guard";
+import { ToolIpAddress } from "@tyforge/tools/ip-address.tool";
 import type { TValidationLevel } from "@tyforge/type-fields/_base/type-field.base";
 
-// Enforces HTTPS protocol for production security
 const HTTPS_REGEX = /^https:\/\//i;
-// Allows HTTP only for local development (localhost and 127.0.0.1)
-const LOCALHOST_REGEX = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i;
-
-// RFC 1918, link-local, loopback, and cloud metadata ranges
-const PRIVATE_IP_PATTERNS = [
-  /^10\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^169\.254\./,
-  /^127\./,
-  /^0\./,
-  /^100\.(6[4-9]|[7-9]\d|1[0-2]\d)\./,
-  /^\[?::1\]?/,
-  /^\[?fe80:/i,
-  /^\[?fc00:/i,
-  /^\[?fd/i,
-];
+const HTTP_REGEX = /^http:\/\//i;
+// Hosts allowed over plain HTTP, for local development only
+const LOCALHOST_HOSTNAMES = new Set(["localhost", "127.0.0.1"]);
 
 export type TUrlOrigin = string;
 export type TUrlOriginFormatted = string;
@@ -57,7 +43,18 @@ export class FUrlOrigin extends TypeField<TUrlOrigin, TUrlOriginFormatted> {
     const base = super.validateRules(value, fieldPath, validateLevel);
     if (!base.success) return base;
     if (validateLevel === "none") return ok(true);
-    const isLocalhost = LOCALHOST_REGEX.test(value);
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      return err(
+        ExceptionValidation.create(fieldPath, "Invalid origin URL format."),
+      );
+    }
+    // Compare the parsed host: a prefix match on the raw string would accept
+    // http://localhost.evil.com and http://localhost@10.0.0.5
+    const isLocalhost =
+      HTTP_REGEX.test(value) && LOCALHOST_HOSTNAMES.has(parsed.hostname);
     if (!HTTPS_REGEX.test(value) && !isLocalhost) {
       return err(
         ExceptionValidation.create(
@@ -68,28 +65,16 @@ export class FUrlOrigin extends TypeField<TUrlOrigin, TUrlOriginFormatted> {
         ),
       );
     }
-    let parsed: URL;
-    try {
-      parsed = new URL(value);
-    } catch {
-      return err(
-        ExceptionValidation.create(fieldPath, "Invalid origin URL format."),
-      );
-    }
     // Block private/internal IPs to prevent
     // SSRF — localhost exempted for development
-    if (!isLocalhost) {
-      const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
-      for (const pattern of PRIVATE_IP_PATTERNS) {
-        if (pattern.test(hostname)) {
-          return err(
-            ExceptionValidation.create(
-              fieldPath,
-              "Private or internal IP addresses are not allowed.",
-            ),
-          );
-        }
-      }
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+    if (!isLocalhost && ToolIpAddress.isPrivate(hostname)) {
+      return err(
+        ExceptionValidation.create(
+          fieldPath,
+          "Private or internal IP addresses are not allowed.",
+        ),
+      );
     }
     return ok(true);
   }

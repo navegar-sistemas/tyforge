@@ -32,7 +32,7 @@ class ChatService extends ServiceWebSocket {
 
 ## Security
 
-- SSRF protection (private IP blocking, DNS rebinding detection, IPv4-mapped IPv6)
+- SSRF protection: `FUrlOrigin` rejects private IP literals. DNS rebinding detection is opt-in: `validateEndpointDns()` accepts every host by default, so override it with `ToolNetworkSecurity.resolveAndValidate()` from `tyforge/tools/network-security`
 - Prototype pollution protection in messages
 - Sanitization depth limit (50 levels)
 - Message size limit (10MB before JSON.parse)

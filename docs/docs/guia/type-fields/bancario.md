@@ -13,9 +13,11 @@ Type Fields para dados bancários e de pagamento. Vários campos são locale-awa
 |--------|-----|-----|-----------------|---------|
 | `FBankCode` | 1 | 20 | Numérico; locale `br`: ISPB 8 dígitos | `bank-code.typefield.ts` |
 | `FBankBranch` | 1 | 20 | Numérico; locale `br`: 4 dígitos | `bank-branch.typefield.ts` |
-| `FBankAccountNumber` | 1 | 34 | Alfanumérico; locale `br`: 1-13 dígitos + dígito verificador | `bank-account-number.typefield.ts` |
+| `FBankAccountNumber` | 1 | 34 | Alfanumérico com hifens; locale `br`: 1-13 dígitos + dígito verificador opcional | `bank-account-number.typefield.ts` |
+| `FBankAccountType` | 1 | 20 | Enum `OBankAccountType` | `bank-account-type.typefield.ts` |
 | `FBankNsu` | 1 | 20 | Alfanumérico | `bank-nsu.typefield.ts` |
 | `FBankE2eId` | 1 | 35 | Alfanumérico | `bank-e2e-id.typefield.ts` |
+| `FBoletoBarcode` | 44 | 44 | 44 dígitos numéricos + dígito verificador (módulo 11) | `boleto-barcode.typefield.ts` |
 | `FEmvQrCodePayload` | 1 | 1000 | String genérica | `emv-qr-code-payload.typefield.ts` |
 
 :::tip Configuração de locale
@@ -27,7 +29,7 @@ import { TypeField } from "tyforge";
 TypeField.configure({ localeRegion: "br" });
 ```
 
-Isso afeta `FBankCode`, `FBankBranch` e `FBankAccountNumber`.
+Nesta página, isso afeta `FBankCode`, `FBankBranch` e `FBankAccountNumber`.
 :::
 
 ---
@@ -106,7 +108,7 @@ const invalido = FBankBranch.create("12");
 
 ## FBankAccountNumber
 
-Número da conta bancária. No modo genérico, aceita strings alfanuméricas de até 34 caracteres. Com locale `"br"`, exige de 1 a 13 dígitos numéricos, opcionalmente seguidos de dígito verificador (`-D`).
+Número da conta bancária. No modo genérico, aceita strings alfanuméricas, com ou sem hifens, de até 34 caracteres. Com locale `"br"`, exige de 1 a 13 dígitos numéricos, opcionalmente seguidos de dígito verificador (`-D`).
 
 ```typescript
 import { FBankAccountNumber } from "tyforge";
@@ -134,8 +136,38 @@ conta2.getValue(); // "12345678-9"
 ```
 
 **Regras de validação:**
-- Alfanumérico (até 34 caracteres)
+- Alfanumérico, com hifens permitidos (até 34 caracteres)
 - Locale `br`: 1 a 13 dígitos numéricos, opcionalmente seguidos de `-D` (dígito verificador)
+
+---
+
+## FBankAccountType
+
+Tipo da conta bancária. Validado contra o enum `OBankAccountType`.
+
+```typescript
+import { FBankAccountType, OBankAccountType } from "tyforge";
+
+const result = FBankAccountType.create(OBankAccountType.CHECKING);
+// Result<FBankAccountType, ExceptionValidation>
+
+const tipo = FBankAccountType.createOrThrow("savings");
+tipo.getValue(); // "savings"
+```
+
+### Constante `OBankAccountType`
+
+```typescript
+export const OBankAccountType = {
+  CHECKING: "checking",
+  SAVINGS: "savings",
+  SALARY: "salary",
+  PAYMENT: "payment",
+} as const;
+```
+
+**Regras de validação:**
+- Aceita apenas `"checking"`, `"savings"`, `"salary"` ou `"payment"`
 
 ---
 
@@ -176,6 +208,29 @@ e2e.getValue(); // "E00000000202301011234abcdefghij"
 **Regras de validação:**
 - Comprimento entre 1 e 35 caracteres
 - Apenas caracteres alfanuméricos (`/^[a-zA-Z0-9]+$/`)
+
+---
+
+## FBoletoBarcode
+
+Código de barras de boleto bancário, com 44 dígitos.
+
+```typescript
+import { FBoletoBarcode } from "tyforge";
+
+const result = FBoletoBarcode.create("00196100000000100000000000001234567890123456");
+// Result<FBoletoBarcode, ExceptionValidation>
+
+const boleto = FBoletoBarcode.createOrThrow("00196100000000100000000000001234567890123456");
+boleto.getValue();  // "00196100000000100000000000001234567890123456"
+boleto.formatted(); // "00196.10000 00001.000000 00000.001234 5 67890123456"
+```
+
+O `formatted()` apenas separa os 44 dígitos do código de barras em grupos. Ele não gera a linha digitável, que tem 47 dígitos.
+
+**Regras de validação:**
+- Exatamente 44 dígitos numéricos (`/^\d{44}$/`)
+- O 5º dígito deve ser o dígito verificador correto (módulo 11)
 
 ---
 

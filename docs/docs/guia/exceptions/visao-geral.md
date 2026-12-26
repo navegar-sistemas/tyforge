@@ -13,7 +13,7 @@ Todas as exceções estendem a classe abstrata `Exceptions`, que por sua vez est
 
 ```typescript
 abstract class Exceptions extends Error {
-  readonly type: string;           // URI do tipo de erro
+  readonly type: string;           // Identificador do tipo de erro
   readonly title: string;          // Título legível do erro
   readonly detail: string;         // Descrição detalhada
   readonly status: THttpStatus;    // Código HTTP (200-504)
@@ -23,6 +23,7 @@ abstract class Exceptions extends Error {
   readonly code: string;           // Código interno do erro
   readonly additionalFields?: Record<string, unknown>; // Dados extras
   readonly retriable: boolean;     // Se a operação pode ser retentada (padrão: true)
+  readonly typeInference: string;  // Nome da exceção para inferência de tipo
 }
 ```
 
@@ -30,7 +31,7 @@ abstract class Exceptions extends Error {
 
 | Campo | Tipo | Descrição |
 |-------|------|-----------|
-| `type` | `string` | URI que identifica o tipo de problema |
+| `type` | `string` | Identificador do tipo de problema (ex: `business/invalid-rule`) |
 | `title` | `string` | Resumo legível do problema |
 | `detail` | `string` | Explicação específica desta ocorrência |
 | `status` | `THttpStatus` | Código de status HTTP |
@@ -43,7 +44,7 @@ abstract class Exceptions extends Error {
 
 ## Lazy stack trace
 
-As exceções do TyForge implementam **stack trace lazy** — o stack trace só é capturado quando a propriedade `.stack` é acessada pela primeira vez. Isso melhora significativamente a performance em cenários de validação em massa, onde a captura de stack trace seria um custo desnecessário.
+A classe `Exceptions` define um getter de **stack trace lazy**, que captura o stack no primeiro acesso à propriedade `.stack`:
 
 ```typescript
 abstract class Exceptions extends Error {
@@ -60,18 +61,20 @@ abstract class Exceptions extends Error {
 }
 ```
 
-**Impacto na performance:**
-- Em validações que geram exceções frequentemente (ex.: validação de lotes), o custo de captura de stack é evitado
-- O stack só é calculado quando necessário para logging ou debug
+:::note Comportamento no V8
+No V8 (Node.js e Chrome), o construtor de `Error` já cria uma propriedade `stack` própria em cada instância, e ela prevalece sobre o getter da classe. Nesses ambientes, o stack é capturado na criação da exceção, e `.stack` começa com o nome da classe e o `detail`.
+:::
 
 ## Cadeia de protótipos
 
 O construtor utiliza `Object.setPrototypeOf(this, new.target.prototype)` para garantir que `instanceof` funcione corretamente, mesmo após transpilação para ES5/ES6:
 
 ```typescript
-constructor(details: ExceptionDetails) {
-  super(detail);
-  Object.setPrototypeOf(this, new.target.prototype);
+abstract class Exceptions extends Error {
+  protected constructor({ detail }: IExceptionDetails) {
+    super(detail);
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
 }
 ```
 

@@ -12,9 +12,9 @@ Type Fields para validação de documentos de identificação. Inclui documentos
 | Classe | Min | Max | Validação extra | Arquivo |
 |--------|-----|-----|-----------------|---------|
 | `FDocumentId` | 1 | 20 | Alfanumérico; locale `br`: 11 dígitos (CPF) ou 14 (CNPJ) | `document-id.typefield.ts` |
-| `FDocumentCpf` | 11 | 11 | Exatamente 11 dígitos numéricos | `document-cpf.typefield.ts` |
-| `FDocumentCnpj` | 14 | 14 | Exatamente 14 dígitos numéricos | `document-cnpj.typefield.ts` |
-| `FDocumentCpfOrCnpj` | 11 | 14 | 11 dígitos (CPF) ou 14 dígitos (CNPJ) | `document-cpf-or-cnpj.typefield.ts` |
+| `FDocumentCpf` | 11 | 11 | Exatamente 11 dígitos numéricos + dígitos verificadores | `document-cpf.typefield.ts` |
+| `FDocumentCnpj` | 14 | 14 | Exatamente 14 dígitos numéricos + dígitos verificadores | `document-cnpj.typefield.ts` |
+| `FDocumentCpfOrCnpj` | 11 | 14 | 11 dígitos (CPF) ou 14 dígitos (CNPJ) + dígitos verificadores | `document-cpf-or-cnpj.typefield.ts` |
 | `FDocumentRg` | 7 | 14 | Alfanumérico | `document-rg.typefield.ts` |
 | `FDocumentType` | 1 | 20 | Enum `ODocumentType` | `document-type.typefield.ts` |
 | `FDocumentStateRegistration` | 1 | 20 | Apenas dígitos numéricos | `document-state-registration.typefield.ts` |
@@ -45,10 +45,10 @@ import { FDocumentId, TypeField } from "tyforge";
 TypeField.configure({ localeRegion: "br" });
 
 // Aceita CPF (11 dígitos)
-const cpf = FDocumentId.createOrThrow("12345678901");
+const cpf = FDocumentId.createOrThrow("12345678909");
 
 // Aceita CNPJ (14 dígitos)
-const cnpj = FDocumentId.createOrThrow("12345678000190");
+const cnpj = FDocumentId.createOrThrow("12345678000195");
 
 // Rejeita formatos inválidos para locale br
 const invalido = FDocumentId.create("ABC123");
@@ -57,7 +57,7 @@ const invalido = FDocumentId.create("ABC123");
 
 **Regras de validação:**
 - Modo genérico: apenas caracteres alfanuméricos (`/^[a-zA-Z0-9]+$/`)
-- Locale `br`: exatamente 11 dígitos (CPF) ou 14 dígitos (CNPJ)
+- Locale `br`: exatamente 11 dígitos (CPF) ou 14 dígitos (CNPJ), sem conferir os dígitos verificadores
 
 ---
 
@@ -68,16 +68,17 @@ Número de CPF brasileiro (Cadastro de Pessoas Físicas). Armazena 11 dígitos n
 ```typescript
 import { FDocumentCpf } from "tyforge";
 
-const result = FDocumentCpf.create("12345678901");
+const result = FDocumentCpf.create("12345678909");
 // Result<FDocumentCpf, ExceptionValidation>
 
-const cpf = FDocumentCpf.createOrThrow("12345678901");
-cpf.getValue();  // "12345678901"
-cpf.formatted(); // "123.456.789-01"
+const cpf = FDocumentCpf.createOrThrow("12345678909");
+cpf.getValue();  // "12345678909"
+cpf.formatted(); // "123.456.789-09"
 ```
 
 **Regras de validação:**
 - Exatamente 11 dígitos numéricos (`/^\d{11}$/`)
+- Dígitos verificadores válidos; sequências de um único dígito (`11111111111`) são rejeitadas
 - Valores com pontuação ou letras são rejeitados
 
 ---
@@ -89,16 +90,17 @@ Número de CNPJ brasileiro (Cadastro Nacional da Pessoa Jurídica). Armazena 14 
 ```typescript
 import { FDocumentCnpj } from "tyforge";
 
-const result = FDocumentCnpj.create("12345678000190");
+const result = FDocumentCnpj.create("12345678000195");
 // Result<FDocumentCnpj, ExceptionValidation>
 
-const cnpj = FDocumentCnpj.createOrThrow("12345678000190");
-cnpj.getValue();  // "12345678000190"
-cnpj.formatted(); // "12.345.678/0001-90"
+const cnpj = FDocumentCnpj.createOrThrow("12345678000195");
+cnpj.getValue();  // "12345678000195"
+cnpj.formatted(); // "12.345.678/0001-95"
 ```
 
 **Regras de validação:**
 - Exatamente 14 dígitos numéricos (`/^\d{14}$/`)
+- Dígitos verificadores válidos; sequências de um único dígito são rejeitadas
 - Valores com pontuação ou letras são rejeitados
 
 ---
@@ -111,16 +113,16 @@ Aceita tanto CPF (11 dígitos) quanto CNPJ (14 dígitos). Útil para campos onde
 import { FDocumentCpfOrCnpj } from "tyforge";
 
 // Com CPF
-const cpf = FDocumentCpfOrCnpj.createOrThrow("12345678901");
+const cpf = FDocumentCpfOrCnpj.createOrThrow("12345678909");
 cpf.isCpf();     // true
 cpf.isCnpj();    // false
-cpf.formatted(); // "123.456.789-01"
+cpf.formatted(); // "123.456.789-09"
 
 // Com CNPJ
-const cnpj = FDocumentCpfOrCnpj.createOrThrow("12345678000190");
+const cnpj = FDocumentCpfOrCnpj.createOrThrow("12345678000195");
 cnpj.isCpf();     // false
 cnpj.isCnpj();    // true
-cnpj.formatted(); // "12.345.678/0001-90"
+cnpj.formatted(); // "12.345.678/0001-95"
 ```
 
 **Métodos de instância:**
@@ -131,6 +133,7 @@ cnpj.formatted(); // "12.345.678/0001-90"
 **Regras de validação:**
 - Deve ser exatamente 11 dígitos (CPF) ou 14 dígitos (CNPJ)
 - Apenas dígitos numéricos
+- Dígitos verificadores válidos para o tipo do documento
 
 ---
 

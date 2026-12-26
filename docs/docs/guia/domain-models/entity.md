@@ -5,16 +5,16 @@ sidebar_position: 2
 
 # Entity
 
-Uma **Entity** e um objeto de dominio que possui identidade propria. Duas entidades sao consideradas iguais quando possuem o mesmo construtor e o mesmo valor de `id`, independentemente dos demais atributos.
+Uma **Entity** é um objeto de domínio que possui identidade própria. Duas entidades são consideradas iguais quando possuem o mesmo construtor e o mesmo valor de `id`, independentemente dos demais atributos.
 
 ## Assinatura
 
 ```typescript
 abstract class Entity<
-  TProps extends IEntityPropsBase,
+  TProps extends IEntityProps,
   TPropsJson = unknown,
 > extends ClassDomainModels<TProps, TPropsJson> {
-  declare id?: FId;
+  readonly id?: TEntityId;
 
   protected constructor();
 
@@ -22,25 +22,28 @@ abstract class Entity<
 }
 ```
 
-## Interface `IEntityPropsBase`
+## Interface `IEntityProps`
 
-Toda Entity exige que suas props estendam `IEntityPropsBase`:
+Toda Entity exige que suas props estendam `IEntityProps`:
 
 ```typescript
-export interface IEntityPropsBase {
-  id?: FId;
+export type TEntityId = FId | FIdSeq;
+
+export interface IEntityProps {
+  id?: TEntityId;
 }
 ```
 
-O `id` e opcional — permite criar entidades que ainda nao foram persistidas (sem ID atribuido). Apos a persistencia, o ID e definido e a entidade passa a ser identificavel.
+O `id` é opcional — permite criar entidades que ainda não foram persistidas (sem ID atribuído). Após a persistência, o ID é definido e a entidade passa a ser identificável.
 
-## Comparacao por identidade
+## Comparação por identidade
 
-O metodo `equals()` compara entidades pelo valor do ID:
+O método `equals()` compara entidades pelo valor do ID:
 
 ```typescript
 public equals(other: this): boolean {
   if (!other) return false;
+  if (this === other) return true;
   if (other.constructor !== this.constructor) return false;
   if (!this.id || !other.id) return false;
   return this.id.getValue() === other.id.getValue();
@@ -49,17 +52,19 @@ public equals(other: this): boolean {
 
 **Regras:**
 - Retorna `false` se `other` for nulo/undefined
+- Retorna `true` se for a mesma instância, mesmo sem ID
 - Retorna `false` se os construtores forem diferentes (classes diferentes)
 - Retorna `false` se qualquer um dos IDs for undefined
-- Retorna `true` somente se ambos os IDs tiverem o mesmo valor
+- Nos demais casos, retorna `true` somente se ambos os IDs tiverem o mesmo valor
 
 ## Exemplo
 
 ```typescript
-import { Entity, IEntityPropsBase, FId, FString, FEmail } from "tyforge";
+import { Entity, FId, FString, FEmail } from "tyforge";
+import type { IEntityProps } from "tyforge";
 
 // 1. Defina os tipos
-interface IUsuarioProps extends IEntityPropsBase {
+interface IUsuarioProps extends IEntityProps {
   id?: FId;
   nome: FString;
   email: FEmail;
@@ -76,7 +81,7 @@ class Usuario extends Entity<IUsuarioProps, IUsuarioJson> {
   protected readonly _classInfo = {
     name: "Usuario",
     version: "1.0.0",
-    description: "Entidade de usuario do sistema",
+    description: "Entidade de usuário do sistema",
   };
 
   override id?: FId;
@@ -116,6 +121,6 @@ const mesmoUsuario = Usuario.create({
 usuario.equals(mesmoUsuario); // true — mesmo ID
 ```
 
-## Heranca
+## Herança
 
-`Entity` e a classe base para `Aggregate`, que adiciona suporte a domain events. Veja [Aggregate](/guia/domain-models/aggregate) para mais detalhes.
+`Entity` é a classe base para `Aggregate`, que adiciona suporte a domain events. Veja [Aggregate](/guia/domain-models/aggregate) para mais detalhes.

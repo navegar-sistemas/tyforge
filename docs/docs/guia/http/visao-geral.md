@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # HTTP Client
 
-O TyForge fornece uma classe base abstrata `ServiceHttp` para construir clientes HTTP type-safe com integração nativa ao Result pattern. Toda requisição retorna `Result<IHttpResponse<T>, Exceptions>` — nunca lança exceções.
+O pacote `@tyforge/http` fornece uma classe base abstrata `ServiceHttp` para construir clientes HTTP type-safe com integração nativa ao Result pattern. Toda requisição retorna `Result<IHttpResponse<T>, Exceptions>` — nunca lança exceções.
 
 ## Conceito
 
@@ -20,22 +20,28 @@ O TyForge fornece uma classe base abstrata `ServiceHttp` para construir clientes
 
 ## Criando um cliente HTTP
 
-Para usar, crie uma classe concreta que estenda `ServiceHttp` e implemente `endpoint` e `getAuthHeaders()`:
+```bash
+npm install tyforge @tyforge/http
+```
+
+Para usar, crie uma classe concreta que estenda `ServiceHttp` e implemente `_classInfo`, `endpoint` e `getAuthHeaders()`:
 
 ```typescript
-import { ServiceHttp, ExceptionHttp } from "tyforge/http";
-import { ok, err, isSuccess, isFailure } from "tyforge/result";
-import type { IHttpResponse, THttpResult } from "tyforge/http";
+import { ServiceHttp, ExceptionHttp } from "@tyforge/http";
+import { ok, err } from "tyforge/result";
+import { FBoolean, FString, FUrlOrigin, FUrlPath } from "tyforge/type-fields";
+import type { THttpResult } from "@tyforge/http";
 import type { Result } from "tyforge/result";
 import type { Exceptions } from "tyforge/exceptions";
 
 class PaymentGatewayClient extends ServiceHttp {
+  protected readonly _classInfo = { name: "PaymentGatewayClient", version: "1.0.0", description: "Payment gateway HTTP client" };
   readonly endpoint = FUrlOrigin.createOrThrow("https://api.gateway.com/v1");
 
-  protected async getAuthHeaders(): Promise<Result<Record<string, string>, Exceptions>> {
+  protected async getAuthHeaders(): Promise<Result<Record<string, FString>, Exceptions>> {
     const token = await this.fetchToken();
     if (!token) return err(ExceptionHttp.authFailed());
-    return ok({ Authorization: `Bearer ${token}` });
+    return ok({ Authorization: FString.createOrThrow(`Bearer ${token}`) });
   }
 
   private async fetchToken(): Promise<string | null> {
@@ -44,22 +50,34 @@ class PaymentGatewayClient extends ServiceHttp {
   }
 
   async createCharge(amount: number, description: string): THttpResult<unknown> {
-    return this.post("/charges", { amount, description }, { authenticated: true });
+    return this.post(
+      FUrlPath.createOrThrow("/charges"),
+      { amount, description },
+      { authenticated: FBoolean.createOrThrow(true) },
+    );
   }
 
   async getCharge(chargeId: string): THttpResult<unknown> {
-    return this.get(`/charges/${chargeId}`, undefined, { authenticated: true });
+    return this.get(FUrlPath.createOrThrow(`/charges/${chargeId}`), undefined, {
+      authenticated: FBoolean.createOrThrow(true),
+    });
   }
 
   async cancelCharge(chargeId: string): THttpResult<unknown> {
-    return this.delete(`/charges/${chargeId}`, undefined, { authenticated: true });
+    return this.delete(FUrlPath.createOrThrow(`/charges/${chargeId}`), undefined, {
+      authenticated: FBoolean.createOrThrow(true),
+    });
   }
 }
 ```
 
+Os `createOrThrow()` do exemplo lançam `ExceptionValidation` se o valor for inválido. Para valores que vêm de fora, como o `chargeId`, use `create()` e devolva o erro no `Result`.
+
+Os headers usam `FString`, que aceita até 255 caracteres. Um token maior que isso (comum em JWT) é rejeitado.
+
 ## Métodos de conveniência
 
-`ServiceHttp` fornece cinco métodos protegidos que delegam para `request()`:
+`ServiceHttp` fornece cinco métodos `protected` que delegam para `request()`, também `protected`. Eles só podem ser chamados dentro da classe concreta, que expõe os próprios métodos públicos. O `endpoint` é um `FUrlPath`:
 
 | Método | Assinatura | Descrição |
 |--------|-----------|-----------|
@@ -80,22 +98,26 @@ Parâmetros completos para uma requisição:
 ```typescript
 interface IRequestParams<TData = unknown> {
   endpoint: FUrlPath;          // caminho relativo ao endpoint base
-  method: THttpMethod;         // "GET" | "POST" | "PUT" | "DELETE" | "PATCH"
-  data?: TData;                // body (POST/PUT/PATCH) ou query params (GET)
-  format?: THttpFormat;        // "json" (default) ou "form"
-  headers?: Record<string, string>;  // headers adicionais
-  authenticated?: boolean;     // se true, chama getAuthHeaders()
-  timeout?: number;            // timeout em milissegundos (máximo 300000)
+  method: FHttpMethod;         // "GET", "POST", "PUT", "DELETE" ou "PATCH"
+  data?: TData;                // query params (GET) ou body (demais métodos)
+  format?: FHttpFormat;        // "json" (default) ou "form"
+  headers?: Record<string, FString>;  // headers adicionais
+  authenticated?: FBoolean;    // se true, chama getAuthHeaders()
+  timeout?: FInt;              // timeout em milissegundos (de 1 a 300000)
 }
 ```
 
 ### TRequestOptions
 
-Tipo derivado de `IRequestParams` para os métodos de conveniência — exclui `endpoint`, `method` e `data` (já passados como argumentos):
+Opções dos métodos de conveniência — as mesmas de `IRequestParams`, sem `endpoint`, `method` e `data` (já passados como argumentos):
 
 ```typescript
-type TRequestOptions = Omit<IRequestParams, "endpoint" | "method" | "data">;
-// Equivale a: { format?, headers?, authenticated?, timeout? }
+type TRequestOptions = {
+  format?: FHttpFormat;
+  headers?: Record<string, FString>;
+  authenticated?: FBoolean;
+  timeout?: FInt;
+};
 ```
 
 ### IHttpResponse
@@ -104,11 +126,13 @@ Resposta HTTP padronizada:
 
 ```typescript
 interface IHttpResponse<T> {
-  status: number;              // código HTTP (200, 201, 404, etc.)
+  status: FInt;                // código HTTP de sucesso (200, 201, etc.)
   data: T;                     // body parseado (JSON ou texto)
-  headers: Record<string, string>;  // headers da resposta
+  headers: Record<string, FString>;  // headers da resposta
 }
 ```
+
+Uma resposta fora da faixa 2xx não vira `IHttpResponse`: ela retorna `ExceptionHttp.externalApiFailed()`.
 
 ### THttpResult
 
@@ -122,17 +146,22 @@ type THttpResult<T> = Promise<Result<IHttpResponse<T>, Exceptions>>;
 
 O timeout é configurável por requisição via o campo `timeout` em milissegundos. Internamente usa `AbortController` para cancelar a requisição se o tempo exceder o limite.
 
-- Valor máximo: 300000ms (5 minutos)
-- Valores negativos ou zero são ignorados
-- Valores decimais são arredondados para baixo (`Math.floor`)
+- Valores aceitos: de 1 a 300000ms (5 minutos). Fora dessa faixa, retorna `ExceptionHttp.invalidParams()` sem fazer a requisição
+- Sem `timeout`, nenhum limite é aplicado
 - Se o timeout for atingido, retorna `ExceptionHttp.timeout()` com status `504 Gateway Timeout`
 
 ```typescript
-// Requisição com timeout de 10 segundos
-const result = await client.get("/slow-endpoint", undefined, { timeout: 10000 });
+import { ServiceHttp } from "@tyforge/http";
+import { FInt, FUrlPath } from "tyforge/type-fields";
+import type { THttpResult } from "@tyforge/http";
 
-if (isFailure(result)) {
-  // result.error pode ser ExceptionHttp com code "REQUEST_TIMEOUT"
+abstract class ReportsClient extends ServiceHttp {
+  // Timeout de 10 segundos. Se estourar, result.error.code é "REQUEST_TIMEOUT"
+  async getReport(): THttpResult<unknown> {
+    return this.get(FUrlPath.createOrThrow("/slow-endpoint"), undefined, {
+      timeout: FInt.createOrThrow(10000),
+    });
+  }
 }
 ```
 
@@ -144,61 +173,76 @@ Quando `format` é `"json"` (ou omitido), o body é serializado via `JSON.string
 
 ### Form-urlencoded
 
-Quando `format` é `"form"`, o body é serializado via `URLSearchParams` e o `Content-Type` é definido como `application/x-www-form-urlencoded;charset=UTF-8`. Apenas valores primitivos são aceitos — objetos e arrays no body causam erro de serialização.
+Quando `format` é `"form"`, o body é serializado via `URLSearchParams` e o `Content-Type` é definido como `application/x-www-form-urlencoded;charset=UTF-8`. Apenas valores primitivos são aceitos — objetos e arrays no body retornam `ExceptionHttp.failedSerialization()`.
 
 ### GET com query params
 
 Em requisições GET, o campo `data` é convertido automaticamente em query parameters. Apenas valores primitivos são aceitos — objetos e arrays aninhados retornam `ExceptionHttp.failedSerialization()`.
 
 ```typescript
-// GET /users?page=1&limit=10
-const result = await client.get("/users", { page: 1, limit: 10 });
+import { ServiceHttp } from "@tyforge/http";
+import { FUrlPath } from "tyforge/type-fields";
+import type { THttpResult } from "@tyforge/http";
+
+abstract class UsersClient extends ServiceHttp {
+  // GET /users?page=1&limit=10
+  async listUsers(): THttpResult<unknown> {
+    return this.get(FUrlPath.createOrThrow("/users"), { page: 1, limit: 10 });
+  }
+}
 ```
 
-## Segurança — ServiceHttpSecurity
+## Limite da resposta
 
-`ServiceHttpSecurity` é uma classe utilitária que protege contra ataques comuns em clientes HTTP. Toda URL e header passa por validação antes de ser enviada.
+Respostas acima de 10485760 bytes (10 MB) retornam `ExceptionHttp.invalidParams()`. Redirecionamentos não são seguidos: a requisição falha. Como os headers da resposta viram `FString`, um header vazio ou com mais de 255 caracteres também faz a requisição falhar com `ExceptionHttp.externalApiFailed()`.
+
+## Segurança
+
+A proteção é dividida entre os TypeFields `FUrlOrigin` e `FUrlPath`, que validam a origem e o caminho na criação, e a classe utilitária `ServiceHttpSecurity`, que sanitiza os headers e monta a URL.
 
 ### Proteções implementadas
 
 | Ataque | Proteção |
 |--------|----------|
-| **Path traversal** | Rejeita endpoints com `../` em qualquer posição |
-| **CRLF injection** | Rejeita endpoints com `\r` ou `\n` |
-| **Null byte injection** | Rejeita endpoints com `\0` |
-| **SSRF (parcial)** | Rejeita endpoints que são URLs absolutas |
+| **Path traversal** | `FUrlPath` rejeita caminhos com `../` em qualquer posição |
+| **CRLF injection** | `FUrlPath` rejeita caminhos com `\r` ou `\n` |
+| **Null byte injection** | `FUrlPath` rejeita caminhos com `\0` |
+| **SSRF (parcial)** | `FUrlPath` rejeita URLs absolutas. `FUrlOrigin` exige HTTPS (HTTP só para `localhost` e `127.0.0.1`) e rejeita IPs privados. Redirecionamentos não são seguidos |
+| **DNS rebinding** | Opcional: `validateEndpointDns()` aceita qualquer host por padrão. Sobrescreva-o com `ToolNetworkSecurity.resolveAndValidate()`, de `tyforge/tools/network-security` |
 | **Header injection** | Remove caracteres `\r`, `\n`, `\0` de chaves e valores de headers |
 | **Prototype pollution** | Ignora headers com chaves `__proto__`, `constructor`, `prototype` |
 
-### Métodos
+### Métodos de ServiceHttpSecurity
 
 | Método | Assinatura | Descrição |
 |--------|-----------|-----------|
-| `isValidRelativePath` | `(path: string) => boolean` | Valida se o path é relativo e seguro |
-| `sanitizeHeaders` | `(headers: Record<string, string>) => Record<string, string>` | Remove caracteres perigosos de headers |
-| `buildUrl` | `(endpoint: string, endpoint: string) => Result<string, Exceptions>` | Constrói URL segura a partir de base + endpoint |
+| `sanitizeHeaders` | `(headers: Record<string, FString>) => Record<string, FString>` | Remove caracteres perigosos de headers |
+| `buildUrl` | `(baseUrl: FUrlOrigin, endpoint: FUrlPath) => Result<FUrlFull, Exceptions>` | Constrói a URL a partir de base + endpoint |
 
 ### Exemplo de rejeição
 
 ```typescript
-import { ServiceHttpSecurity } from "tyforge/http";
-import { isFailure } from "tyforge/result";
+import { ServiceHttpSecurity } from "@tyforge/http";
+import { FUrlOrigin, FUrlPath } from "tyforge/type-fields";
 
 // Path traversal — rejeitado
-const r1 = ServiceHttpSecurity.buildUrl("https://api.com", "../etc/passwd");
-// isFailure(r1) === true, code: "UNSAFE_ENDPOINT"
+const r1 = FUrlPath.create("../etc/passwd");
+// isFailure(r1) === true, code: "VALIDATION_ERROR"
 
 // CRLF injection — rejeitado
-const r2 = ServiceHttpSecurity.buildUrl("https://api.com", "users\r\nX-Injected: true");
-// isFailure(r2) === true, code: "UNSAFE_ENDPOINT"
+const r2 = FUrlPath.create("users\r\nX-Injected: true");
+// isFailure(r2) === true, code: "VALIDATION_ERROR"
 
 // URL absoluta — rejeitado (evita SSRF)
-const r3 = ServiceHttpSecurity.buildUrl("https://api.com", "https://evil.com/steal");
-// isFailure(r3) === true, code: "UNSAFE_ENDPOINT"
+const r3 = FUrlPath.create("https://evil.com/steal");
+// isFailure(r3) === true, code: "VALIDATION_ERROR"
 
 // Path válido — aceito
-const r4 = ServiceHttpSecurity.buildUrl("https://api.com", "/users/123");
-// isSuccess(r4) === true, r4.value === "https://api.com/users/123"
+const r4 = ServiceHttpSecurity.buildUrl(
+  FUrlOrigin.createOrThrow("https://api.com"),
+  FUrlPath.createOrThrow("/users/123"),
+);
+// isSuccess(r4) === true, r4.value.getValue() === "https://api.com/users/123"
 ```
 
 ## ExceptionHttp
@@ -207,11 +251,12 @@ const r4 = ServiceHttpSecurity.buildUrl("https://api.com", "/users/123");
 
 | Factory Method | Código | Status HTTP | Retriável | Quando |
 |---------------|--------|-------------|-----------|--------|
-| `unsafeEndpoint()` | `UNSAFE_ENDPOINT` | 400 Bad Request | Não | Endpoint contém path traversal, URL absoluta ou CRLF |
+| `unsafeEndpoint()` | `UNSAFE_ENDPOINT` | 400 Bad Request | Não | `validateEndpointDns()` retornou `false` |
 | `failedUrlConstruction()` | `FAILED_URL_CONSTRUCTION` | 400 Bad Request | Não | Não foi possível construir URL válida |
 | `failedSerialization()` | `FAILED_SERIALIZATION` | 400 Bad Request | Não | Falha ao serializar body da requisição |
 | `authFailed(cause?)` | `AUTH_FAILED` | 401 Unauthorized | Não | `getAuthHeaders()` falhou (erro original acessível via `error.cause`) |
-| `externalApiFailed(err?)` | `EXTERNAL_API_FAILED` | 502 Bad Gateway | Sim | API externa retornou erro ou falhou |
+| `externalApiFailed(externalError?)` | `EXTERNAL_API_FAILED` | 502 Bad Gateway | Sim | API externa retornou status fora de 2xx, falha de rede, redirecionamento ou resposta que não pôde ser lida |
+| `invalidParams(detail)` | `INVALID_PARAMS` | 400 Bad Request | Não | `timeout` fora da faixa ou resposta acima de 10 MB |
 | `timeout()` | `REQUEST_TIMEOUT` | 504 Gateway Timeout | Sim | Timeout atingido |
 
 O campo `retriable` indica se a operação pode ser tentada novamente. `externalApiFailed` e `timeout` são retriáveis por padrão.
@@ -219,11 +264,13 @@ O campo `retriable` indica se a operação pode ser tentada novamente. `external
 Quando `externalApiFailed` recebe um `IExternalError`, o status e data da resposta externa são armazenados no campo `externalError` (não enumerável — não aparece em `JSON.stringify`):
 
 ```typescript
+import { ExceptionHttp } from "@tyforge/http";
 import { isFailure } from "tyforge/result";
 
-const result = await client.post("/charges", chargeData, { authenticated: true });
+const client = new PaymentGatewayClient();
+const result = await client.createCharge(5000, "Pedido #123");
 
-if (isFailure(result)) {
+if (isFailure(result) && result.error instanceof ExceptionHttp) {
   const error = result.error;
   // error.status      → 502
   // error.code        → "EXTERNAL_API_FAILED"
@@ -240,11 +287,12 @@ Toda operação HTTP retorna `Result` — o código consumidor nunca precisa de 
 ```typescript
 import { isSuccess, isFailure } from "tyforge/result";
 
+const client = new PaymentGatewayClient();
 const result = await client.createCharge(5000, "Pedido #123");
 
 if (isSuccess(result)) {
   const { status, data, headers } = result.value;
-  console.log(`Charge created: ${status}`);
+  console.log(`Charge created: ${status.getValue()}`);
 }
 
 if (isFailure(result)) {
@@ -257,18 +305,25 @@ if (isFailure(result)) {
 
 ## Pontos de extensão
 
-A classe `ServiceHttp` foi projetada para ser estendida. Além de `endpoint` e `getAuthHeaders()`, o código consumidor pode:
+A classe `ServiceHttp` foi projetada para ser estendida. Além de `_classInfo`, `endpoint` e `getAuthHeaders()`, o código consumidor pode:
 
 - Sobrescrever `request()` para adicionar retry, circuit breaker ou logging
 - Combinar com `IRetryPolicy` e `ICircuitBreaker` da camada de infraestrutura
 - Adicionar interceptors antes/depois da requisição ao sobrescrever `request()`
+- Sobrescrever `validateEndpointDns()` para rejeitar hosts que resolvem para IPs privados
 
 ```typescript
+import { ServiceHttp } from "@tyforge/http";
+import { isSuccess, ok } from "tyforge/result";
+import { FString, FUrlOrigin } from "tyforge/type-fields";
+import type { IRequestParams, THttpResult } from "@tyforge/http";
+
 class ResilientClient extends ServiceHttp {
+  protected readonly _classInfo = { name: "ResilientClient", version: "1.0.0", description: "HTTP client with retry" };
   readonly endpoint = FUrlOrigin.createOrThrow("https://api.example.com");
 
   protected async getAuthHeaders() {
-    return ok({ "X-Api-Key": "secret" });
+    return ok({ "X-Api-Key": FString.createOrThrow("secret") });
   }
 
   // Override para adicionar retry

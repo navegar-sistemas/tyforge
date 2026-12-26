@@ -143,3 +143,23 @@ describe("ServiceWebSocketSecurity — sanitizeHeaders", () => {
     assert.deepEqual(result, {});
   });
 });
+
+describe("ServiceWebSocketSecurity — nested arrays", () => {
+  it("strips dangerous keys from objects inside nested arrays", () => {
+    const payload: Record<string, unknown> = JSON.parse(
+      '{"list":[[{"__proto__":{"admin":true},"name":"a"}],[[{"constructor":1,"id":2}]]]}',
+    );
+    const result = ServiceWebSocketSecurity.sanitizeMessage(payload);
+    assert.ok(isSuccess(result));
+    assert.equal(
+      JSON.stringify(result.value),
+      '{"list":[[{"name":"a"}],[[{"id":2}]]]}',
+    );
+  });
+
+  it("returns an error when arrays exceed the maximum depth", () => {
+    let list: unknown[] = [];
+    for (let i = 0; i < 100; i++) list = [list];
+    assert.ok(isFailure(ServiceWebSocketSecurity.sanitizeMessage({ list })));
+  });
+});

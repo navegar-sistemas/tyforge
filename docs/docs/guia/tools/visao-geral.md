@@ -11,7 +11,7 @@ O TyForge fornece um conjunto de utilitários genéricos reutilizáveis em todo 
 
 ### TypeGuard
 
-Classe estática para verificação e narrowing de tipos em tempo de execução. Todos os métodos retornam `Result<T, ExceptionValidation>` ou type guards nativos do TypeScript.
+Classe estática para verificação e narrowing de tipos em tempo de execução. Os métodos retornam `Result<T, ExceptionValidation>` ou são type guards nativos do TypeScript; `isEmpty` retorna `boolean`.
 
 **Regra fundamental:** nunca use `typeof` manualmente no projeto. Toda verificação de tipo primitivo deve passar pelo `TypeGuard`.
 
@@ -28,7 +28,7 @@ if (result.success) {
 
 ### ToolObjectTransform
 
-Utilitário para achatar e desachatar objetos aninhados. Usado internamente pela configuração (async `loadTyForgeConfig`) e pelo linter para validar configs com chaves compostas como `schema.validate.create`.
+Utilitário para achatar e desachatar objetos aninhados. Usado internamente pelo linter (`@tyforge/guard`) para validar configs com chaves compostas como `rules.no-any`.
 
 ```typescript
 import { ToolObjectTransform } from "tyforge";
@@ -45,17 +45,17 @@ const restored = ToolObjectTransform.unflatten(flat);
 
 | Método | Assinatura | Descrição |
 |--------|-----------|-----------|
-| `flatten` | `(obj, prefix?) => Map<string, unknown>` | Achata objeto aninhado em um `Map` com chaves compostas por `.` |
+| `flatten` | `(obj, prefix?, maxDepth?) => Map<string, unknown>` | Achata objeto aninhado em um `Map` com chaves compostas por `.`, até `maxDepth` níveis (padrão: 100) |
 | `unflatten` | `(flat) => Record<string, unknown>` | Reconstrói objeto aninhado a partir de um `Map` achatado |
 
 O `unflatten` possui proteção contra chaves perigosas (`__proto__`, `constructor`, `prototype`), ignorando-as silenciosamente.
 
 ### ToolCliParser
 
-Parser leve de argumentos de linha de comando. Não depende de bibliotecas externas.
+Parser leve de argumentos de linha de comando. Não depende de bibliotecas externas. Disponível apenas no subpath `tyforge/tools`.
 
 ```typescript
-import { ToolCliParser } from "tyforge";
+import { ToolCliParser } from "tyforge/tools";
 
 const cli = new ToolCliParser(process.argv.slice(2));
 
@@ -72,46 +72,13 @@ cli.getPositionalArgs();           // string[]
 | `getFlagValue(name)` | `string \| undefined` | Retorna o valor do próximo argumento após a flag |
 | `getPositionalArgs()` | `string[]` | Retorna argumentos que não são flags nem valores de flags |
 
-### ToolFileDiscovery
+### ToolParse
 
-Descoberta recursiva de arquivos por extensão ou caminhos específicos. Ignora `node_modules` e `.git` automaticamente.
+Leitura de datas ISO 8601 em seus vários formatos, usada pelos TypeFields de data. Os métodos ficam em `ToolParse.dateISO8601`.
 
-```typescript
-import { ToolFileDiscovery } from "tyforge";
+### ToolFormattingDateISO8601
 
-const discovery = new ToolFileDiscovery("src", ["**/__tests__/**"]);
-
-const allTs = discovery.findByExtension(".ts");
-const specific = discovery.findByPaths(["src/tools", "src/lint"], ".ts");
-```
-
-**Métodos:**
-
-| Método | Retorno | Descrição |
-|--------|---------|-----------|
-| `findByExtension(ext)` | `string[]` | Busca recursiva por extensão no diretório raiz |
-| `findByPaths(paths, ext)` | `string[]` | Busca em caminhos específicos (arquivos ou diretórios) |
-
-O construtor aceita um array de padrões glob para exclusão (ex: `["**/node_modules/**"]`).
-
-### ToolGit
-
-Utilitário para operações Git simples, usado pelo linter no modo `--staged`.
-
-```typescript
-import { ToolGit } from "tyforge";
-
-const staged = ToolGit.getStagedFiles(".ts");
-// Retorna array de caminhos de arquivos .ts staged no git
-```
-
-**Métodos:**
-
-| Método | Retorno | Descrição |
-|--------|---------|-----------|
-| `getStagedFiles(ext?)` | `string[]` | Lista arquivos staged (Added, Copied, Modified) da pasta atual, com caminhos relativos a ela, filtrados por extensão |
-
-Usa `git diff --cached --name-only --diff-filter=ACM` internamente. Retorna array vazio se o comando falhar (ex: diretório não é um repositório git).
+Formatação de `Date` em strings ISO 8601. `formatDateTimeUTC()` usa UTC; `formatDateTime()`, `formatDate()`, `formatDateTimeCompact()` e `formatDateTimeCompactWithT()` usam UTC-3; `formatDateCompact()` usa a data UTC.
 
 ### ToolHeaderSecurity
 
@@ -125,7 +92,7 @@ const sanitized = ToolHeaderSecurity.sanitizeHeaders({
   "X-Custom\r\nInjected": "value",
 });
 // Remove caracteres CRLF e null bytes dos headers
-// Rejeita keys __proto__, constructor, prototype
+// Ignora keys __proto__, constructor, prototype
 ```
 
 ### ToolNetworkSecurity
@@ -133,17 +100,44 @@ const sanitized = ToolHeaderSecurity.sanitizeHeaders({
 Resolução DNS e validação contra ranges de IP privados para prevenção de SSRF.
 
 ```typescript
-import { ToolNetworkSecurity } from "tyforge";
+import { ToolNetworkSecurity } from "tyforge/tools/network-security";
 
 ToolNetworkSecurity.isPrivateIp("10.0.0.1");     // true
 ToolNetworkSecurity.isPrivateIp("169.254.169.254"); // true (cloud metadata)
 ToolNetworkSecurity.isPrivateIp("::ffff:10.0.0.1"); // true (IPv4-mapped IPv6)
+ToolNetworkSecurity.isPrivateIp("::ffff:a00:1"); // true (o mesmo IP em hexadecimal)
+ToolNetworkSecurity.isPrivateIp("fd12::1"); // true (unique local, fc00::/7)
 
 const result = await ToolNetworkSecurity.resolveAndValidate("api.example.com");
 // { valid: true, ip: "203.0.113.1" }
 ```
 
 Disponível via subpath `tyforge/tools/network-security` (Node.js only). Consumidores podem usar em override de `validateEndpointDns()` para adicionar proteção contra DNS rebinding.
+
+## Ferramentas internas
+
+Estas classes são usadas pelo linter e **não** são exportadas pelos pacotes.
+
+### ToolFileDiscovery
+
+Descoberta recursiva de arquivos por extensão ou caminhos específicos. Ignora `node_modules`, `.git` e links simbólicos automaticamente.
+
+| Método | Retorno | Descrição |
+|--------|---------|-----------|
+| `findByExtension(ext)` | `string[]` | Busca recursiva por extensão no diretório raiz |
+| `findByPaths(paths, ext)` | `string[]` | Busca em caminhos específicos (arquivos ou diretórios) dentro do diretório raiz |
+
+O construtor recebe o diretório raiz e, opcionalmente, um array de padrões glob para exclusão (ex: `["**/__tests__/**"]`).
+
+### ToolGit
+
+Utilitário para operações Git simples, usado pelo linter no modo `--staged`.
+
+| Método | Retorno | Descrição |
+|--------|---------|-----------|
+| `getStagedFiles(ext?)` | `string[]` | Lista arquivos staged (Added, Copied, Modified) da pasta atual, com caminhos relativos a ela, filtrados por extensão |
+
+Usa `git diff --cached --relative --name-only --diff-filter=ACM` internamente. Retorna array vazio se o comando falhar (ex: diretório não é um repositório git).
 
 ## Próximos passos
 

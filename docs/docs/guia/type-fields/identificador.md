@@ -11,12 +11,12 @@ Type Fields de identificação encapsulam UUIDs, tokens de autenticação e assi
 
 | Classe | Tipo | Comprimento | Validação extra | Arquivo |
 |--------|------|-------------|-----------------|---------|
-| `FId` | UUID (qualquer versão) | 36 | Regex UUID | `id.typefield.ts` |
+| `FId` | UUID (qualquer versão) | 36 | `uuid.validate()` | `id.typefield.ts` |
 | `FIdSeq` | Inteiro positivo | 1–MAX_SAFE_INTEGER | `Number.isInteger` | `id-seq.typefield.ts` |
 | `FIdReq` | String livre | 1–36 | — | `id-req.typefield.ts` |
-| `FTraceId` | UUID v7 | 36 | Regex UUID v7 (RFC 9562) | `trace-id.typefield.ts` |
-| `FApiKey` | UUID v4 | 36 | `uuid.validate()` + versão 4 | `api-key.typefield.ts` |
-| `FBearer` | Token JWT | 100–5000 | Prefixo `"Bearer "` | `bearer.typefield.ts` |
+| `FTraceId` | UUID v7 | 36 | `uuid.validate()` + versão 7 | `trace-id.typefield.ts` |
+| `FApiKey` | UUID (gera v4) | 36 | `uuid.validate()` | `api-key.typefield.ts` |
+| `FBearer` | Token Bearer | 100–5000 | Prefixo `"Bearer "` | `bearer.typefield.ts` |
 | `FSignature` | Base64 | 64–512 | Regex base64 | `signature.typefield.ts` |
 | `FIdentifier` | Classe base abstrata | — | `validateType` + `generateId` | `identifier.typefield.ts` |
 | `FTransactionId` | UUID | 36 | `uuid.validate()` | `transaction-id.typefield.ts` |
@@ -52,7 +52,8 @@ const uuidStr = FId.generateId();
 **Métodos estáticos:**
 - `create(raw, fieldPath?)` — valida e cria instância
 - `createOrThrow(raw, fieldPath?)` — lança exceção se inválido
-- `generate()` — gera nova instância com UUID v7
+- `assign(value, fieldPath?)` — hidratação do banco
+- `generate(fieldPath?)` — gera nova instância com UUID v7
 - `generateId()` — retorna string UUID v7 sem wrapper
 
 ---
@@ -62,7 +63,7 @@ const uuidStr = FId.generateId();
 Identificador sequencial para chaves primárias auto-increment de banco de dados. Aceita inteiros positivos (≥ 1) até `Number.MAX_SAFE_INTEGER`. Não gera IDs — o banco de dados é responsável pela geração.
 
 ```typescript
-import { FIdSeq } from "tyforge";
+import { FIdSeq, isSuccess } from "tyforge";
 
 // Criar a partir de número
 const result = FIdSeq.create(42);
@@ -92,25 +93,42 @@ id.toString(); // "100"
 **Uso com Entity:**
 
 ```typescript
-import { Entity, FIdSeq } from "tyforge";
+import { Entity, FIdSeq, FString, SchemaBuilder, isFailure, ok } from "tyforge";
+import type { Exceptions, InferJson, InferProps, ISchema, Result } from "tyforge";
+
+const productSchema = {
+  id: { type: FIdSeq, required: false },
+  name: { type: FString },
+} satisfies ISchema;
+
+type TProductProps = InferProps<typeof productSchema>;
+type TProductJson = InferJson<typeof productSchema>;
+
+const productValidator = SchemaBuilder.compile(productSchema);
 
 // Entity com id sequencial
-class Product extends Entity<TProductProps, TProductJson>
-  implements TProductProps {
+class Product extends Entity<TProductProps, TProductJson> implements TProductProps {
   readonly id: FIdSeq | undefined;
-  // ...
+  readonly name: FString;
 
-  static create(data: TInput): Result<Product, Exceptions> {
+  protected readonly _classInfo = { name: "Product", version: "1.0.0", description: "Produto" };
+
+  private constructor(props: TProductProps) {
+    super();
+    this.id = props.id;
+    this.name = props.name;
+  }
+
+  static create(data: { name: FString }): Result<Product, Exceptions> {
     // id undefined — banco gera
-    return ok(new Product({ ...data }));
+    return ok(new Product({ name: data.name }));
   }
 
   static assign(data: TProductJson): Result<Product, Exceptions> {
     // id vem do banco
-    return ok(new Product({
-      id: FIdSeq.createOrThrow(data.id),
-      ...data,
-    }));
+    const result = productValidator.assign(data);
+    if (isFailure(result)) return result;
+    return ok(new Product(result.value));
   }
 }
 ```
@@ -129,7 +147,7 @@ const result = FIdReq.create("req-abc-123");
 
 const id = FIdReq.createOrThrow("meu-id-externo");
 id.getValue();  // "meu-id-externo"
-id.formatted(); // "meu-id-externo" (com trim)
+id.formatted(); // "meu-id-externo"
 ```
 
 ---
@@ -148,24 +166,21 @@ traceId.getValue(); // "0193a5e7-8b3c-7d4e-9f1a-2b3c4d5e6f7a"
 // Validar trace ID recebido (no microsserviço)
 const result = FTraceId.create(headers["x-trace-id"]);
 
-// Extrair timestamp do trace ID
-const timestamp = traceId.getTimestamp();
-// Date object com o momento da geração
-
-// Verificar validade sem criar instância
-const valido = FTraceId.isValid("0193a5e7-8b3c-7d4e-9f1a-2b3c4d5e6f7a");
-// true
+// Gerar apenas a string UUID v7 (sem wrapper)
+const traceIdStr = FTraceId.generateId();
+// "0193a5e7-..."
 ```
 
 **Métodos estáticos:**
-- `generate()` — gera nova instância com UUID v7
-- `generateString()` — retorna string UUID v7 sem wrapper
-- `isValid(value)` — verifica se é UUID v7 válido
-- `getPattern()` — retorna regex para validação externa
+- `create(raw, fieldPath?)` — valida e cria instância
+- `createOrThrow(raw, fieldPath?)` — lança exceção se inválido
+- `assign(value, fieldPath?)` — hidratação do banco
+- `generate(fieldPath?)` — gera nova instância com UUID v7
+- `generateId()` — retorna string UUID v7 sem wrapper
 
-**Métodos de instância:**
-- `getTimestamp()` — extrai o `Date` embutido no UUID v7
-- `parse()` — retorna `{ timestamp, version, variant }` do UUID
+**Regras de validação:**
+- Comprimento exato de 36 caracteres
+- Deve ser um UUID válido da versão 7
 
 **Diferença entre `FId` e `FTraceId`:**
 - `FId` — identificador de entidade/agregado (aceita qualquer versão UUID)
@@ -175,7 +190,7 @@ const valido = FTraceId.isValid("0193a5e7-8b3c-7d4e-9f1a-2b3c4d5e6f7a");
 
 ## FApiKey
 
-Chave de API no formato UUID v4 para autenticação de aplicações cliente.
+Chave de API no formato UUID para autenticação de aplicações cliente.
 
 ```typescript
 import { FApiKey } from "tyforge";
@@ -195,7 +210,7 @@ FApiKey.isValid("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"); // true
 **Métodos estáticos:**
 - `generate()` — gera nova instância com UUID v4
 - `generateString()` — retorna string UUID v4 sem wrapper
-- `isValid(value)` — verifica se é UUID v4 válido
+- `isValid(value)` — verifica se é UUID v4 válido (`create()` aceita um UUID de qualquer versão)
 
 **Métodos de instância:**
 - `toSafeDisplay()` — retorna a chave mascarada, exibindo apenas o primeiro e último segmento
@@ -209,12 +224,12 @@ Token de acesso Bearer para autenticação em APIs. Deve começar com o prefixo 
 ```typescript
 import { FBearer } from "tyforge";
 
-const token = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...";
+const token = `Bearer ${"token-de-exemplo-".repeat(8)}`;
 const result = FBearer.create(token);
 // Result<FBearer, ExceptionValidation>
 
 const bearer = FBearer.createOrThrow(token);
-bearer.formatted(); // Garante prefixo "Bearer "
+bearer.formatted(); // string completa com prefixo "Bearer "
 ```
 
 **Regras de validação:**
@@ -231,12 +246,12 @@ Assinatura digital no formato base64. Utilizada para verificação de autenticid
 ```typescript
 import { FSignature } from "tyforge";
 
-const sig = "dGVzdGUgZGUgYXNzaW5hdHVyYSBkaWdpdGFsIGJhc2U2NC4uLg==...";
+const sig = "MEUCIQDi9RgKqW8a1Yjqvbka6yFm9s2p4RgBqP5YPYqODM9aigIgXCfR5xgYkScNBlOj3IGOQE4sGBsydKJlTq5DcPvPTQA=";
 const result = FSignature.create(sig);
 // Result<FSignature, ExceptionValidation>
 
 const assinatura = FSignature.createOrThrow(sig);
-assinatura.formatted(); // Valor com trim
+assinatura.formatted(); // string base64 completa
 ```
 
 **Regras de validação:**

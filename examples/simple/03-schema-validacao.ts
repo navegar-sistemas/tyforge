@@ -1,7 +1,7 @@
 import { SchemaBuilder, FString, FEmail, FInt, FId, isSuccess, isFailure } from "tyforge";
 import type { ISchema, InferProps, InferJson } from "tyforge";
 
-console.log("=== SchemaBuilder — Validacao ===\n");
+console.log("=== SchemaBuilder — Validação ===\n");
 
 // 1. Definir schema
 const userSchema = {
@@ -17,7 +17,7 @@ type TUserJson = InferJson<typeof userSchema>;
 // 2. Compilar (uma vez, reutilizar)
 const validator = SchemaBuilder.compile(userSchema);
 
-// 3. Validar dados validos
+// 3. Validar dados válidos
 const input: TUserJson = {
   name: "Maria Silva",
   email: "maria@test.com",
@@ -30,17 +30,17 @@ if (isSuccess(result)) {
   console.log("name:", user.name.getValue());
   console.log("email:", user.email.getValue());
   console.log("age:", user.age?.getValue());
-  console.log("id:", user.id); // undefined (nao foi passado)
+  console.log("id:", user.id); // undefined (não foi passado)
 }
 
-// 4. Validar dados invalidos
+// 4. Validar dados inválidos
 const invalid = validator.create({
   name: "",        // FString min 1 char
   email: "bad",    // FEmail precisa de @
 });
 
 if (isFailure(invalid)) {
-  console.log("\nErro de validacao:");
+  console.log("\nErro de validação:");
   console.log("  campo:", invalid.error.field);
   console.log("  detalhe:", invalid.error.detail);
   console.log("  status:", invalid.error.status);
@@ -49,7 +49,7 @@ if (isFailure(invalid)) {
 // 5. Reutilizar o validator
 const another = validator.create({ name: "Joao", email: "joao@test.com" });
 if (isSuccess(another)) {
-  console.log("\nSegunda validacao:", another.value.name.getValue());
+  console.log("\nSegunda validação:", another.value.name.getValue());
 }
 
-console.log("\nExemplo 03 concluido");
+console.log("\nExemplo 03 concluído");

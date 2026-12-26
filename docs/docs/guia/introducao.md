@@ -60,11 +60,11 @@ if (isFailure(result)) {
 
 | Módulo | Descrição |
 |--------|-----------|
-| **Result Pattern** | Tratamento de erros funcional com `ok()`, `err()`, `map`, `flatMap`, `fold`, `match`, `all` |
+| **Result Pattern** | Tratamento de erros funcional com `ok()`, `err()`, `map`, `flatMap`, `fold`, `match`, `getOrElse`, `orElse`, `all`, `allSettled`, `toPromise` |
 | **Schema Builder** | Validação compilada de schemas com inferência completa de tipos |
 | **Type Fields** | Value Objects validadores (`FString`, `FEmail`, `FId`, `FMoney`, `FCurrency`, `FDocumentCpf`...) |
-| **Domain Models** | `Entity`, `ValueObject`, `Aggregate` com domain events, `Dto` |
-| **Exceptions** | Tipos RFC 7807 com stack trace lazy |
+| **Domain Models** | `Entity`, `ValueObject`, `Aggregate` com domain events, `Dto`, `DtoReq`, `DtoRes` |
+| **Exceptions** | Tipos RFC 7807 com factory methods |
 
 ## Arquitetura de módulos
 

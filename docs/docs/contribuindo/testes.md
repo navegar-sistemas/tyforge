@@ -13,7 +13,7 @@ Este guia documenta como escrever, organizar e executar testes no TyForge.
 npm run test
 ```
 
-O comando executa `tsx --test src/**/*.test.ts`, utilizando o **test runner nativo do Node.js** (`node:test`). Não há dependência de frameworks externos como Jest ou Mocha.
+Na raiz do monorepo, o comando roda os testes de cada pacote. Em cada um ele executa `tsx --test src/**/*.test.ts` (no `guard`, `tsx --test src/__tests__/*.test.ts`), utilizando o **test runner nativo do Node.js** (`node:test`). Rode `npm run build` antes: os pacotes `http`, `graphql`, `websocket` e `guard` importam o `tyforge` de `dist/`, e os testes do batch paralelo usam o worker compilado. Não há dependência de frameworks externos como Jest ou Mocha.
 
 ### Imports necessários
 
@@ -27,28 +27,48 @@ import { strict as assert } from "node:assert";
 Os arquivos de teste ficam em diretórios `__tests__/` dentro do módulo correspondente:
 
 ```
-src/
-├── type-fields/
-│   └── __tests__/
-│       └── currency.test.ts
-├── schema/
-│   └── __tests__/
-│       ├── schema-builder.test.ts
-│       ├── schema-domain-models.test.ts
-│       ├── schema-stress.test.ts
-│       └── batch-parallel-unit.test.ts
-├── tools/
-│   └── __tests__/
-│       └── object-transform.test.ts
-├── lint/
-│   └── __tests__/
-│       └── rules.test.ts
-└── examples/
-    └── __tests__/
-        └── examples.test.ts
+packages/
+├── tyforge/src/
+│   ├── type-fields/__tests__/
+│   │   ├── currency.test.ts
+│   │   ├── date-only.test.ts
+│   │   ├── date-time-compact.test.ts
+│   │   └── map-key.test.ts
+│   ├── schema/__tests__/
+│   │   ├── schema-builder.test.ts
+│   │   ├── schema-domain-models.test.ts
+│   │   ├── schema-map.test.ts
+│   │   ├── schema-stress.test.ts
+│   │   ├── batch-parallel-unit.test.ts
+│   │   └── batch-parity.test.ts
+│   ├── domain-models/__tests__/
+│   │   ├── to-json-expose.test.ts
+│   │   └── to-json-shared-reference.test.ts
+│   ├── tools/__tests__/
+│   │   ├── git.test.ts
+│   │   └── object-transform.test.ts
+│   ├── config/__tests__/
+│   │   └── tyforge-config.test.ts
+│   └── pre-commit/__tests__/
+│       └── publish-ready.test.ts
+├── guard/src/__tests__/
+│   ├── git.test.ts
+│   └── rules.test.ts
+├── http/src/__tests__/
+├── graphql/src/__tests__/
+└── websocket/src/__tests__/
+examples/
+└── simple/__tests__/
+    └── examples.test.ts
 ```
 
-O padrão de nome é `{descricao}.test.ts`. Os testes são descobertos automaticamente pelo glob `src/**/*.test.ts`.
+O padrão de nome é `{descricao}.test.ts`. Em cada pacote, os testes são descobertos automaticamente pelo glob do script `test`.
+
+A pasta `examples/` não faz parte dos workspaces, então `npm run test` na raiz não a inclui. Para testar os exemplos, também depois do build:
+
+```bash
+cd examples && npm run test
+```
 
 ## Padrão de teste para TypeField
 
@@ -57,7 +77,7 @@ Um teste completo de TypeField deve cobrir todos os cenários de uso da classe. 
 ```typescript
 import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
-import { FFloat } from "@tyforge/type-fields/float.typefield";
+import { FFloat } from "@tyforge/type-fields/primitive/float.typefield";
 import { isSuccess, isFailure } from "@tyforge/result/result";
 
 // ── create ──────────────────────────────────────────────────────
@@ -137,7 +157,7 @@ Quando o TypeField representa um enum, adicionar cenários de validação dos va
 ```typescript
 import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
-import { FGender, OGender } from "@tyforge/type-fields/gender.typefield";
+import { FGender, OGender } from "@tyforge/type-fields/person/gender.typefield";
 import { isSuccess, isFailure } from "@tyforge/result/result";
 
 describe("FGender - create", () => {
@@ -250,4 +270,4 @@ npm run test
 
 O resultado deve ser **zero falhas**. Nenhum teste pode ser ignorado com `it.skip` ou `describe.skip` sem justificativa documentada. Testes que dependem de estado externo (rede, banco de dados) devem usar mocks ou stubs.
 
-O comando `npm run test` faz parte do pipeline de pre-commit hooks e será executado automaticamente junto com `npm run typecheck` e `npx tyforge-lint`.
+O comando `npm run test` faz parte do pipeline de pre-commit hooks e será executado automaticamente junto com `npm run typecheck`, o Prettier, `npm run guard` e os demais checks. Ver [Pre-commit](./pre-commit.md).

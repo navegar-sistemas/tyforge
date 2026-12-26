@@ -23,9 +23,9 @@ Toda entrada de dados externa passa por TypeFields antes de entrar no domínio. 
 
 | TypeField | Validação | Uso |
 |-----------|-----------|-----|
-| `FPassword` | 8-128 chars, uppercase + lowercase + dígito + especial, unicode aceito (NIST SP 800-63B) | Senhas de usuário |
+| `FPassword` | 8-128 chars, uppercase + lowercase + dígito + especial, rejeita padrões previsíveis, unicode aceito (NIST SP 800-63B) | Senhas de usuário |
 | `FBearer` | Prefixo `Bearer `, 100-5000 chars | Tokens de autenticação |
-| `FApiKey` | UUID v4 exato (36 chars), `toSafeDisplay()` para logs | Chaves de API |
+| `FApiKey` | UUID (36 chars; `generate()` cria v4 e `isValid()` exige v4, mas `create()` aceita qualquer versão), `toSafeDisplay()` para logs | Chaves de API |
 | `FSignature` | Base64, 64-512 chars | Assinaturas digitais |
 | `FTotpSecret` | Base32 (RFC 4648), 16-128 chars | Secrets TOTP/2FA |
 | `FTotpCode` | Exatamente 6 dígitos numéricos | Códigos TOTP/2FA |
@@ -33,7 +33,7 @@ Toda entrada de dados externa passa por TypeFields antes de entrar no domínio. 
 | `FCertificateThumbprint` | Hex, 40 chars (SHA-1) ou 64 chars (SHA-256) | Thumbprints de certificado |
 | `FHashAlgorithm` | Enum: ECDSA_P256_SHA256, ECDSA_P384_SHA384, Ed25519, RSA_PKCS1_SHA256, RSA_PSS_SHA256 | Algoritmos de hash |
 | `FUrlOrigin` | HTTPS obrigatório (exceto localhost), bloqueia IPs privados | Endpoints de API |
-| `FEmail` | RFC 5322, domínio válido | E-mails |
+| `FEmail` | Formato (regex do HTML5), 5-200 chars; não verifica se o domínio existe | E-mails |
 | `FDocumentCpf` | Validação de dígitos verificadores | CPF |
 
 **Regras:**
@@ -49,10 +49,12 @@ Campos sensíveis nunca vazam acidentalmente em respostas de API:
 ```typescript
 const userSchema = {
   name:     { type: FString },                        // public — sempre visível
-  email:    { type: FEmail, expose: "private" },       // private — omitido em respostas públicas
-  password: { type: FPassword, expose: "redacted" },   // redacted — omitido em tudo exceto debug interno
+  email:    { type: FEmail, expose: "private" },       // private — [REDACTED] em respostas públicas
+  password: { type: FPassword, expose: "redacted" },   // redacted — só aparece em serialize("redacted")
 } satisfies ISchema;
 ```
+
+Para a redação funcionar, o domain model ou DTO precisa declarar `protected readonly _schema = userSchema`. Sem `_schema`, `toJSON()` devolve todos os campos.
 
 **Níveis de visibilidade:**
 
@@ -68,7 +70,7 @@ const userSchema = {
 - Redação via schema, nunca via override de `toJSON()` no TypeField
 - Logs e error handlers devem usar `toJSON()`
 - Respostas de API autenticadas podem usar `"private"` — nunca `"redacted"`
-- Debug interno (dev only) pode usar `"redacted"` — nunca em produção
+- `serialize("redacted")` devolve tudo: usar para persistir (Mapper) ou enviar a um serviço que precisa do valor real — nunca em logs ou respostas ao cliente
 
 ### 3. Services — Proteção de Rede
 
@@ -80,13 +82,13 @@ Os services (`ServiceHttp`, `ServiceGraphQL`, `ServiceWebSocket`) implementam pr
 FUrlOrigin → HTTPS enforcement → DNS resolution → Private IP blocking → Request
 ```
 
-- `FUrlOrigin` rejeita HTTP em produção (exceto localhost/127.0.0.1 para dev)
+- `FUrlOrigin` rejeita HTTP (exceto localhost/127.0.0.1 para dev)
 - `ToolNetworkSecurity.resolveAndValidate()` resolve DNS e valida IP contra ranges privados
-- `validateEndpointDns()` chamado antes de cada request nos 3 services
-- IPs bloqueados: RFC 1918 (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), loopback (127/8, ::1), CGNAT (100.64/10), unique local IPv6 (fc00::/7, fd::/8)
-- IPv4-mapped IPv6 (::ffff:10.0.0.1) detectado e re-validado contra ranges IPv4
+- `validateEndpointDns()` é chamado antes de cada request (ou conexão WebSocket) nos 3 services, mas a implementação padrão só retorna `true`: no backend, sobrescrever com `ToolNetworkSecurity` (ver "Padrão de Implementação")
+- IPs bloqueados: RFC 1918 (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), loopback (127/8, ::1), CGNAT (100.64/10), 0/8, `::`, unique local IPv6 (fc00::/7)
+- IPv4 embutido em IPv6 (mapped `::ffff:10.0.0.1`, em decimal ou hexadecimal, compatible `::10.0.0.1` e NAT64 `64:ff9b::/96`) detectado e re-validado contra ranges IPv4
 
-**Nota React Native:** `validateEndpointDns()` retorna `true` por default (requer `node:dns`). Em apps mobile, SSRF é responsabilidade do backend.
+**Nota React Native:** `ToolNetworkSecurity` requer `node:dns` e não está disponível. Em apps mobile, manter o `validateEndpointDns()` padrão (retorna `true`); SSRF é responsabilidade do backend.
 
 #### Header Injection Protection
 
@@ -100,7 +102,7 @@ FUrlOrigin → HTTPS enforcement → DNS resolution → Private IP blocking → 
 
 - HTTP e GraphQL usam `redirect: "error"` no fetch
 - Rejeita todos os redirects automaticamente — previne open redirect
-- `TypeError` com "redirect" mapeado para `ExceptionHttp.unsafeEndpoint()`
+- O redirect vira `err()`: no Node.js, `ExceptionHttp.externalApiFailed()` no HTTP e `ExceptionGraphQL.networkError()` no GraphQL (`ExceptionHttp.unsafeEndpoint()` só quando a mensagem do `TypeError` contém "redirect")
 
 #### Response Size Limits
 
@@ -112,8 +114,8 @@ FUrlOrigin → HTTPS enforcement → DNS resolution → Private IP blocking → 
 #### Timeout Protection
 
 - Todos os services: `MAX_TIMEOUT_MS = 300000` (5 minutos)
-- `AbortController` com `setTimeout` para enforcement
-- Timeout é configurável via DTO: `{ timeout: 30000 }`
+- HTTP e GraphQL: `AbortController` com `setTimeout`; WebSocket: `setTimeout` que fecha o socket se a conexão não abrir
+- Timeout é um `FInt` em ms: `{ timeout: FInt.createOrThrow(30000) }` nas opções do HTTP e do WebSocket, `timeout: 30000` no `DtoGraphQLRequest.create()`
 - Sem timeout default (consumidor define) — considerar adicionar default para evitar requests eternos
 
 #### Content-Type Validation (HTTP)
@@ -149,9 +151,9 @@ ServiceGraphQLSecurity.sanitizeVariables(vars)
 
 #### GraphQL Error Mapping
 
-- `UNAUTHENTICATED` detectado via `extensions.code` E `message`
+- `UNAUTHENTICATED` detectado via `extensions.code` OU `message`
 - Erros GraphQL mapeados para `ExceptionGraphQL` com operationType (query/mutation)
-- HTTP 5xx → `networkError` (servidor fora, proxy error)
+- HTTP 5xx sem GraphQL errors → `networkError` (servidor fora, proxy error)
 - HTTP 4xx sem GraphQL errors → `invalidResponse`
 - Data null sem errors → `invalidResponse`
 
@@ -167,11 +169,11 @@ jitter = 0.5 + Math.random() * 0.5
 - `BASE_RECONNECT_DELAY_MS = 1000`
 - `MAX_RECONNECT_DELAY_MS = 30000`
 - Jitter previne thundering herd (50-100% do delay base)
-- Tentativas configuráveis via `maxReconnectAttempts`
+- Desligado por padrão: ativar com `reconnect`; tentativas configuráveis via `maxReconnectAttempts` (default 3)
 
 #### Message Sanitization
 
-- `MAX_SANITIZE_DEPTH = 50` para mensagens recebidas
+- `MAX_SANITIZE_DEPTH = 50` para mensagens enviadas e recebidas
 - Prototype pollution keys removidos recursivamente
 - Mensagens que excedem `MAX_MESSAGE_BYTES` silenciosamente descartadas
 
@@ -181,7 +183,7 @@ Proteção aplicada em 4 camadas independentes:
 
 | Camada | Implementação | Keys Bloqueadas |
 |--------|---------------|-----------------|
-| `ToolObjectTransform` | `flatten()` / `unflatten()` | `__proto__`, `constructor`, `prototype` |
+| `ToolObjectTransform` | `unflatten()` | `__proto__`, `constructor`, `prototype` |
 | `ToolHeaderSecurity` | `sanitizeHeaders()` | `__proto__`, `constructor`, `prototype` |
 | `ServiceGraphQLSecurity` | `sanitizeVariables()` | `__proto__`, `constructor`, `prototype` |
 | `ServiceWebSocketSecurity` | `sanitizeMessage()` | `__proto__`, `constructor`, `prototype` |
@@ -196,9 +198,10 @@ Cada camada opera independentemente — falha em uma não compromete as outras.
 - Bloqueia URLs absolutas: `/^(?:[a-z]+:)?\/\//i`
 - Bloqueia path traversal: `/(?:^|[\/\\])\.\.(?:[\/\\]|$)/`
 - Whitelist de nomes: apenas `tyforge.config.json` e `tyforge-lint.config.json`
-- Validação de real path com `fs.realpathSync()` — previne symlink attacks
+- `fs.realpathSync()` confirma que o arquivo existe — um symlink com nome permitido é seguido, não bloqueado
 - Limite de tamanho: `MAX_CONFIG_SIZE = 1048576` (1 MB)
 - `JSON.parse()` envolto em try-catch
+- Path recusado, JSON malformado ou valor inválido: `loadTyForgeConfig()` retorna os defaults, sem erro. Para receber parte dessas falhas como `Result` (arquivo acima do limite, valor inválido), usar `TyForgeConfig.load()`
 
 ### 8. Docker Sandbox
 
@@ -213,6 +216,7 @@ deploy:
       memory: 4G
       pids: 256
     reservations:
+      cpus: "1"
       memory: 512M
 
 security_opt:
@@ -223,6 +227,8 @@ cap_drop:
 
 tmpfs:
   - /tmp:size=512M
+
+network_mode: bridge
 ```
 
 - **User isolation**: container roda como user não-root `sandbox`
@@ -234,22 +240,24 @@ tmpfs:
 
 ## Pre-commit Security Checks
 
-O pre-commit executa verificações de segurança automaticamente:
+O pre-commit executa estas verificações, nesta ordem:
 
 | Check | Tipo | O que verifica |
 |-------|------|---------------|
 | `CheckTypecheck` | Blocking | Erros de tipo — previne runtime errors |
 | `CheckTests` | Blocking | Testes unitários — garante comportamento esperado |
-| `CheckPublishReady` | Blocking | Versões não duplicadas no npm — previne publish acidental |
+| `CheckFormat` | Blocking | Formatação com Prettier |
+| `CheckPublishReady` | Blocking | Versões não duplicadas no npm — previne publish acidental (só na branch de release) |
 | `CheckLint` | Blocking | Violações de padrão — inclui regras de segurança |
-| `CheckDockerBuild` | Blocking | Docker build funcional — sandbox íntegro |
+| `CheckDocsBuild` | Blocking | Build da documentação |
+| `CheckDockerBuild` | Blocking | Build da imagem Docker da documentação |
 | `CheckDeprecated` | Blocking | Dependências deprecated — possíveis vulnerabilidades |
-| `CheckVersions` | Confirmable | Versões desatualizadas — warns interativos |
+| `CheckVersions` | Confirmable | Versões desatualizadas, `npm audit`, engine do Node.js, imagens Docker — pede confirmação |
 
 **Adicionalmente:**
 - `npm audit` deve ser executado regularmente
-- Dependências sempre pinadas (versão exata, sem `^`, `~`, `*`)
-- Pre-commit rejeita commits com vulnerabilidades conhecidas
+- `package-lock.json` sempre commitado: é ele que fixa as versões instaladas. Para exigir versão exata também no `package.json` (sem `^`, `~`, `*`), usar `pinning.strict: true` no `tyforge.config.json`
+- Vulnerabilidades conhecidas aparecem no `CheckVersions` e só passam com confirmação explícita
 
 ## Proibições de Segurança
 
@@ -261,7 +269,7 @@ O pre-commit executa verificações de segurança automaticamente:
 - Zero `JSON.parse()` sem schema — usar DTOs com `SchemaBuilder.compile()`
 - Zero `typeof` manual — usar `TypeGuard` para narrowing seguro
 - Zero HTTP em produção — `FUrlOrigin` garante HTTPS
-- Zero IPs privados como endpoint — `ToolNetworkSecurity` bloqueia
+- Zero IPs privados como endpoint — `FUrlOrigin` bloqueia o IP literal e `ToolNetworkSecurity` o IP resolvido
 - Zero headers sem sanitização — `ToolHeaderSecurity` obrigatório
 - Zero secrets hardcoded — usar variáveis de ambiente
 - Zero `console.log` com dados sensíveis — usar expose/redaction system
@@ -282,7 +290,7 @@ Antes de aprovar qualquer PR:
 
 ### Network Security
 - [ ] Endpoints usam HTTPS (`FUrlOrigin`)
-- [ ] DNS validation habilitada no backend (`validateEndpointDns()`)
+- [ ] DNS validation habilitada no backend (override de `validateEndpointDns()`)
 - [ ] Redirects bloqueados (`redirect: "error"`)
 - [ ] Response size limitada (10 MB default)
 - [ ] Timeouts configurados em todas as requests
@@ -302,17 +310,19 @@ Antes de aprovar qualquer PR:
 - [ ] Logout limpa todos os stores e caches
 
 ### Infrastructure
-- [ ] Dependências pinadas (versão exata)
+- [ ] `package-lock.json` commitado (ou `pinning.strict: true`)
 - [ ] `npm audit` sem vulnerabilidades críticas/high
 - [ ] Docker sandbox com resource limits e `no-new-privileges`
 - [ ] Pre-commit hooks habilitados
-- [ ] Config files validados (path traversal, symlink)
+- [ ] Config files validados (path traversal, tamanho)
 
 ## Padrão de Implementação — Service Seguro
 
 ```typescript
 import { ServiceHttp } from "@tyforge/http";
-import { FUrlOrigin, FString } from "tyforge";
+import {
+  FBoolean, FInt, FString, FUrlOrigin, FUrlPath,
+} from "tyforge";
 import { ok, isFailure } from "tyforge/result";
 import type { Result } from "tyforge/result";
 import type { Exceptions } from "tyforge/exceptions";
@@ -325,6 +335,7 @@ class ApiPagamentos extends ServiceHttp {
   protected async getAuthHeaders(): Promise<Result<Record<string, FString>, Exceptions>> {
     const token = await secureStore.get("auth_token");
     if (!token) return ok({});
+    // FString aceita no máximo 255 caracteres
     return ok({ "Authorization": FString.createOrThrow(`Bearer ${token}`) });
   }
 
@@ -339,7 +350,15 @@ class ApiPagamentos extends ServiceHttp {
   async criarPagamento(dto: DtoReqCriarPagamento) {
     // DTO já validado por SchemaBuilder — input seguro
     // ServiceHttp aplica: header sanitization, SSRF check, redirect block, response limit, timeout
-    return this.post(dto);
+    // serialize("redacted") envia os valores reais; o DTO direto sairia via toJSON(), com [REDACTED]
+    return this.post(
+      FUrlPath.createOrThrow("/pagamentos"),
+      dto.serialize("redacted"),
+      {
+        authenticated: FBoolean.createOrThrow(true),
+        timeout: FInt.createOrThrow(30000),
+      },
+    );
   }
 }
 ```
@@ -349,15 +368,14 @@ class ApiPagamentos extends ServiceHttp {
 | Vulnerabilidade | Vetor | Mitigação TyForge |
 |----------------|-------|-------------------|
 | SSRF | Request para IP privado | `FUrlOrigin` + `ToolNetworkSecurity` + `validateEndpointDns()` |
-| DNS Rebinding | DNS resolve para IP privado após validação | DNS resolution + IP validation no mesmo step |
+| DNS Rebinding | DNS resolve para IP privado após validação | `validateEndpointDns()` antes de cada request reduz a janela, mas não elimina: o `fetch` resolve o DNS de novo |
 | Prototype Pollution | `__proto__` em JSON/headers/variables | 4 camadas independentes de sanitização |
 | Header Injection | CRLF em headers | `ToolHeaderSecurity` strip CRLF + null bytes |
 | Schema Enumeration | GraphQL introspection | `isIntrospectionQuery()` com regex word boundary |
-| Open Redirect | HTTP redirect para site malicioso | `redirect: "error"` em todos os services |
-| Memory Exhaustion | Response gigante | `MAX_RESPONSE_BYTES` (10 MB) verificado antes de parsing |
+| Open Redirect | HTTP redirect para site malicioso | `redirect: "error"` no HTTP e no GraphQL |
+| Memory Exhaustion | Response gigante | Limite de 10 MB no HTTP e no WebSocket, verificado antes de parsing |
 | Decompression Bomb | Response comprimida que expande | Size check no body real, não só no header |
 | Stack Overflow | Objeto JSON profundamente aninhado | `MAX_SANITIZE_DEPTH = 50` em sanitização recursiva |
-| Path Traversal | Config file com `../` | Regex + real path validation + whitelist |
-| Symlink Attack | Config file como symlink | `fs.realpathSync()` antes de ler |
+| Path Traversal | Config file com `../` | Regex + whitelist de nomes |
 | Thundering Herd | Reconexão simultânea de muitos clientes | Exponential backoff com jitter (50-100%) |
 | Privilege Escalation | Container com root | User não-root + `no-new-privileges` + `cap_drop: ALL` |

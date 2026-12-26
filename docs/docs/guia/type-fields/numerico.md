@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # Type Fields — Numéricos
 
-Type Fields numéricos encapsulam e validam valores inteiros com regras de faixa, precisão e enumeração.
+Type Fields numéricos encapsulam e validam números inteiros e decimais com regras de faixa, precisão e enumeração.
 
 ## Resumo
 
@@ -131,13 +131,13 @@ Valor booleano codificado como inteiro. Utiliza o enum `OBoolInt` para validaç�
 ```typescript
 import { FBoolInt, OBoolInt } from "tyforge";
 
-const result = FBoolInt.create(OBoolInt.VALIDO);
+const result = FBoolInt.create(OBoolInt.VALID);
 // Result<FBoolInt, ExceptionValidation>
 
 const flag = FBoolInt.createOrThrow(1);
 flag.getValue(); // 1
 
-const invalido = FBoolInt.createOrThrow(OBoolInt.INVALIDO);
+const invalido = FBoolInt.createOrThrow(OBoolInt.INVALID);
 invalido.getValue(); // 0
 ```
 
@@ -145,18 +145,18 @@ invalido.getValue(); // 0
 
 ```typescript
 export const OBoolInt = {
-  INVALIDO: 0,
-  VALIDO: 1,
+  INVALID: 0,
+  VALID: 1,
 } as const;
 ```
 
 ### Tipos relacionados
 
 ```typescript
-export type TKeyBoolInt = keyof typeof OBoolInt;  // "INVALIDO" | "VALIDO"
+export type TKeyBoolInt = keyof typeof OBoolInt;  // "INVALID" | "VALID"
 export type TBoolInt = (typeof OBoolInt)[TKeyBoolInt]; // 0 | 1
 ```
 
 **Regras de validação:**
-- Aceita apenas os valores do enum: `0` (INVALIDO) ou `1` (VALIDO)
+- Aceita apenas os valores do enum: `0` (`INVALID`) ou `1` (`VALID`)
 - Qualquer outro valor numérico é rejeitado

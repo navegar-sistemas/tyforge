@@ -21,42 +21,43 @@ export class ServiceGraphQLSecurity {
     variables: Record<string, unknown>,
     depth = 0,
   ): Result<Record<string, unknown>, Exceptions> {
-    if (depth >= MAX_SANITIZE_DEPTH) {
-      return err(
-        ExceptionGraphQL.invalidParams(
-          "Variables exceed maximum nesting depth.",
-        ),
-      );
-    }
+    if (depth >= MAX_SANITIZE_DEPTH)
+      return ServiceGraphQLSecurity.depthExceeded();
     const sanitized: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(variables)) {
       if (DANGEROUS_KEYS.has(key)) continue;
-      if (TypeGuard.isRecord(value)) {
-        const nested = ServiceGraphQLSecurity.sanitizeVariables(
-          value,
-          depth + 1,
-        );
-        if (isFailure(nested)) return nested;
-        sanitized[key] = nested.value;
-      } else if (Array.isArray(value)) {
-        const items: unknown[] = [];
-        for (const item of value) {
-          if (TypeGuard.isRecord(item)) {
-            const nested = ServiceGraphQLSecurity.sanitizeVariables(
-              item,
-              depth + 1,
-            );
-            if (isFailure(nested)) return nested;
-            items.push(nested.value);
-          } else {
-            items.push(item);
-          }
-        }
-        sanitized[key] = items;
-      } else {
-        sanitized[key] = value;
-      }
+      const nested = ServiceGraphQLSecurity.sanitizeValue(value, depth);
+      if (isFailure(nested)) return nested;
+      sanitized[key] = nested.value;
     }
     return ok(sanitized);
+  }
+
+  private static sanitizeValue(
+    value: unknown,
+    depth: number,
+  ): Result<unknown, Exceptions> {
+    if (TypeGuard.isRecord(value)) {
+      return ServiceGraphQLSecurity.sanitizeVariables(value, depth + 1);
+    }
+    if (!Array.isArray(value)) return ok(value);
+    if (depth >= MAX_SANITIZE_DEPTH)
+      return ServiceGraphQLSecurity.depthExceeded();
+
+    const items: unknown[] = [];
+    for (const item of value) {
+      // Only an array directly inside another one counts as a new level
+      const itemDepth = Array.isArray(item) ? depth + 1 : depth;
+      const nested = ServiceGraphQLSecurity.sanitizeValue(item, itemDepth);
+      if (isFailure(nested)) return nested;
+      items.push(nested.value);
+    }
+    return ok(items);
+  }
+
+  private static depthExceeded(): Result<never, Exceptions> {
+    return err(
+      ExceptionGraphQL.invalidParams("Variables exceed maximum nesting depth."),
+    );
   }
 }

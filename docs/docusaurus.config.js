@@ -4,7 +4,7 @@ const darkCodeTheme = require("prism-react-renderer").themes.dracula;
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: "TyForge - Documentacao Tecnica",
+  title: "TyForge - Documentação Técnica",
   tagline: "Type-safe schema validation, Result pattern e DDD building blocks para TypeScript",
   favicon: "img/favicon.ico",
   url: "https://tyforge.navegarsistemas.com.br",
@@ -12,9 +12,6 @@ const config = {
   organizationName: "Navegar Sistemas",
   projectName: "tyforge",
   onBrokenLinks: "warn",
-  customFields: {
-    appVersion: "0.1.1",
-  },
   i18n: {
     defaultLocale: "pt-BR",
     locales: ["pt-BR"],
@@ -94,7 +91,7 @@ const config = {
       style: "dark",
       links: [
         {
-          title: "Documentacao",
+          title: "Documentação",
           items: [
             { label: "Guia", to: "/guia/introducao" },
             { label: "Contribuindo", to: "/contribuindo/arquitetura" },

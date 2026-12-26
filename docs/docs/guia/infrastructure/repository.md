@@ -10,23 +10,56 @@ O TyForge define classes abstratas de repositório para a camada de persistênci
 ## Hierarquia de classes
 
 ```
-Repository (base abstrata)
-├── RepositoryRead<TOutput>    — somente leitura
-├── RepositoryWrite<TInput>    — somente escrita
-└── RepositoryCrud<T>          — leitura + escrita (extends RepositoryRead + RepositoryWrite)
+Repository (base abstrata)            — exists e existsMany
+├── RepositoryRead<TOutput, TFilter>  — somente leitura
+├── RepositoryWrite<T>                — somente escrita
+└── RepositoryCrud<T>                 — leitura + escrita
 ```
 
+As três classes estendem `Repository` diretamente. `RepositoryCrud` declara os métodos de leitura e de escrita por conta própria, sem herdar de `RepositoryRead` nem de `RepositoryWrite`.
+
 ## Classes
+
+Os IDs são do tipo `TEntityId` (`FId | FIdSeq`).
+
+### Repository
+
+Classe base, com a verificação de existência herdada por todas as outras:
+
+```typescript
+abstract class Repository {
+  abstract exists(id: TEntityId): ResultPromise<FBoolean, Exceptions>;
+  abstract existsMany(ids: TEntityId[]): ResultPromise<Map<string, FBoolean>, Exceptions>;
+}
+```
 
 ### RepositoryRead
 
 Classe abstrata somente-leitura:
 
 ```typescript
-abstract class RepositoryRead<TOutput> {
-  abstract findById(id: FId): ResultPromise<TOutput | null, Exceptions>;
+abstract class RepositoryRead<
+  TOutput,
+  TFilter = Record<string, unknown>,
+> extends Repository {
+  abstract findById(id: TEntityId): ResultPromise<TOutput | null, Exceptions>;
   abstract findAll(params?: IPaginationParams): ResultPromise<Paginated<TOutput>, Exceptions>;
-  abstract count(filter?: Record<string, unknown>): ResultPromise<number, Exceptions>;
+  abstract count(filter?: TFilter): ResultPromise<FInt, Exceptions>;
+}
+```
+
+### RepositoryWrite
+
+Classe abstrata somente-escrita:
+
+```typescript
+abstract class RepositoryWrite<T> extends Repository {
+  abstract create(entity: T): ResultPromise<T, Exceptions>;
+  abstract createMany(entities: T[]): ResultPromise<T[], Exceptions>;
+  abstract update(entity: T): ResultPromise<T, Exceptions>;
+  abstract updateMany(entities: T[]): ResultPromise<T[], Exceptions>;
+  abstract delete(id: TEntityId): ResultPromise<void, Exceptions>;
+  abstract deleteMany(ids: TEntityId[]): ResultPromise<void, Exceptions>;
 }
 ```
 
@@ -35,15 +68,16 @@ abstract class RepositoryRead<TOutput> {
 Classe abstrata completa para repositórios com leitura e escrita:
 
 ```typescript
-abstract class RepositoryCrud<T> extends RepositoryRead<T> {
+abstract class RepositoryCrud<T> extends Repository {
+  abstract findById(id: TEntityId): ResultPromise<T | null, Exceptions>;
+  abstract findAll(params?: IPaginationParams): ResultPromise<Paginated<T>, Exceptions>;
+  abstract count(filter?: Record<string, unknown>): ResultPromise<FInt, Exceptions>;
   abstract create(entity: T): ResultPromise<T, Exceptions>;
   abstract createMany(entities: T[]): ResultPromise<T[], Exceptions>;
   abstract update(entity: T): ResultPromise<T, Exceptions>;
   abstract updateMany(entities: T[]): ResultPromise<T[], Exceptions>;
-  abstract delete(id: FId): ResultPromise<void, Exceptions>;
-  abstract deleteMany(ids: FId[]): ResultPromise<void, Exceptions>;
-  abstract exists(id: FId): ResultPromise<boolean, Exceptions>;
-  abstract existsMany(ids: FId[]): ResultPromise<Map<string, boolean>, Exceptions>;
+  abstract delete(id: TEntityId): ResultPromise<void, Exceptions>;
+  abstract deleteMany(ids: TEntityId[]): ResultPromise<void, Exceptions>;
 }
 ```
 
@@ -53,15 +87,15 @@ abstract class RepositoryCrud<T> extends RepositoryRead<T> {
 |--------|---------|-----------|
 | `findById(id)` | `ResultPromise<T \| null>` | Busca por ID. Retorna `null` se não encontrado |
 | `findAll(params?)` | `ResultPromise<Paginated<T>>` | Lista com paginação opcional |
-| `count(filter?)` | `ResultPromise<number>` | Contagem total de registros |
+| `count(filter?)` | `ResultPromise<FInt>` | Contagem total de registros |
 | `create(entity)` | `ResultPromise<T>` | Cria um registro |
 | `createMany(entities)` | `ResultPromise<T[]>` | Cria múltiplos registros |
 | `update(entity)` | `ResultPromise<T>` | Atualiza um registro |
 | `updateMany(entities)` | `ResultPromise<T[]>` | Atualiza múltiplos registros |
 | `delete(id)` | `ResultPromise<void>` | Remove um registro por ID |
 | `deleteMany(ids)` | `ResultPromise<void>` | Remove múltiplos registros por IDs |
-| `exists(id)` | `ResultPromise<boolean>` | Verifica existência de um registro |
-| `existsMany(ids)` | `ResultPromise<Map<string, boolean>>` | Verifica existência de múltiplos registros |
+| `exists(id)` | `ResultPromise<FBoolean>` | Verifica existência de um registro |
+| `existsMany(ids)` | `ResultPromise<Map<string, FBoolean>>` | Verifica existência de múltiplos registros. A chave é o valor do ID |
 
 Todos os métodos retornam `ResultPromise<T, Exceptions>`, que é um alias para `Promise<Result<T, Exceptions>>`.
 
@@ -73,43 +107,40 @@ Parâmetros de paginação aceitos pelo `findAll`:
 
 ```typescript
 interface IPaginationParams {
-  page: number;
-  pageSize: number;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
+  page: FPageNumber;
+  pageSize: FPageSize;   // 1 a 100
+  sortBy?: FString;
+  sortOrder?: FSortOrder; // "asc" ou "desc"
 }
 ```
 
 ### Paginated
 
-`Paginated<T>` é um ValueObject que encapsula o resultado paginado. Possui factory methods `create` e `assign` compatíveis com o schema do TyForge. A propriedade `totalPages` é derivada automaticamente a partir de `totalItems` e `pageSize`.
+`Paginated<T>` é um ValueObject que encapsula o resultado paginado. Possui factory methods `create` e `assign` compatíveis com o schema do TyForge. A propriedade `totalPages` é derivada automaticamente a partir de `totalItems` e `pageSize` (`Math.ceil(totalItems / pageSize)`).
 
 ```typescript
-class Paginated<T> extends ValueObject {
+class Paginated<T = unknown> extends ValueObject<TPaginatedProps, TPaginatedJson> {
+  protected readonly _classInfo: TClassInfo;
+
   readonly items: T[];
-  readonly totalItems: number;
-  readonly page: number;
-  readonly pageSize: number;
+  readonly totalItems: FInt;
+  readonly totalPages: FInt;
+  readonly page: FPageNumber;
+  readonly pageSize: FPageSize;
 
-  get totalPages(): number {
-    return Math.ceil(this.totalItems / this.pageSize);
-  }
+  static create<T = unknown, TItem = unknown>(
+    raw: T,
+    fieldPath?: string,
+  ): Result<Paginated<TItem>, Exceptions>;
 
-  static create<T>(props: {
-    items: T[];
-    totalItems: number;
-    page: number;
-    pageSize: number;
-  }): Result<Paginated<T>, Exceptions>;
-
-  static assign<T>(props: {
-    items: T[];
-    totalItems: number;
-    page: number;
-    pageSize: number;
-  }): Result<Paginated<T>, Exceptions>;
+  static assign<T = unknown, TItem = unknown>(
+    raw: T,
+    fieldPath?: string,
+  ): Result<Paginated<TItem>, Exceptions>;
 }
 ```
+
+`create` e `assign` recebem valores primitivos: `{ items, totalItems, page, pageSize }`. O segundo parâmetro de tipo é o tipo dos itens (`Paginated.create<unknown, User>(...)`), que não são validados.
 
 ## Convenção de nomenclatura
 
@@ -125,8 +156,8 @@ Repositórios usam o prefixo `Repository` seguido do nome do agregado:
 
 ```typescript
 import {
-  FId, FString, FEmail, FInt, Paginated, RepositoryCrud,
-  isSuccess, isFailure, ok, err,
+  FId, FInt, FBoolean, FPageNumber, FPageSize, Paginated, RepositoryCrud,
+  isFailure, ok, err,
   Exceptions, ExceptionBusiness,
 } from "tyforge";
 import type { ResultPromise, IPaginationParams } from "tyforge";
@@ -146,10 +177,11 @@ class RepositoryUser extends RepositoryCrud<User> {
     const allData = [...this.storage.values()];
     const total = allData.length;
 
-    const page = params?.page ?? 1;
-    const pageSize = params?.pageSize ?? total;
-    const start = (page - 1) * pageSize;
-    const pageData = allData.slice(start, start + pageSize);
+    // FPageSize accepts 1 to 100, so the default is the largest page
+    const page = params?.page ?? FPageNumber.createOrThrow(1);
+    const pageSize = params?.pageSize ?? FPageSize.createOrThrow(100);
+    const start = (page.getValue() - 1) * pageSize.getValue();
+    const pageData = allData.slice(start, start + pageSize.getValue());
 
     const users: User[] = [];
     for (const data of pageData) {
@@ -158,7 +190,12 @@ class RepositoryUser extends RepositoryCrud<User> {
       users.push(result.value);
     }
 
-    return Paginated.create({ items: users, totalItems: total, page, pageSize });
+    return Paginated.create<unknown, User>({
+      items: users,
+      totalItems: total,
+      page: page.getValue(),
+      pageSize: pageSize.getValue(),
+    });
   }
 
   async create(entity: User): ResultPromise<User, Exceptions> {
@@ -214,20 +251,20 @@ class RepositoryUser extends RepositoryCrud<User> {
     return ok(undefined);
   }
 
-  async exists(id: FId): ResultPromise<boolean, Exceptions> {
-    return ok(this.storage.has(id.getValue()));
+  async exists(id: FId): ResultPromise<FBoolean, Exceptions> {
+    return ok(FBoolean.createOrThrow(this.storage.has(id.getValue())));
   }
 
-  async existsMany(ids: FId[]): ResultPromise<Map<string, boolean>, Exceptions> {
-    const result = new Map<string, boolean>();
+  async existsMany(ids: FId[]): ResultPromise<Map<string, FBoolean>, Exceptions> {
+    const result = new Map<string, FBoolean>();
     for (const id of ids) {
-      result.set(id.getValue(), this.storage.has(id.getValue()));
+      result.set(id.getValue(), FBoolean.createOrThrow(this.storage.has(id.getValue())));
     }
     return ok(result);
   }
 
-  async count(): ResultPromise<number, Exceptions> {
-    return ok(this.storage.size);
+  async count(): ResultPromise<FInt, Exceptions> {
+    return ok(FInt.createOrThrow(this.storage.size));
   }
 }
 ```
@@ -235,26 +272,31 @@ class RepositoryUser extends RepositoryCrud<User> {
 ## Uso com paginação
 
 ```typescript
+import { FPageNumber, FPageSize, isSuccess } from "tyforge";
+
 const repo = new RepositoryUser();
 
-// Sem paginação — retorna todos
+// Sem parâmetros — primeira página, com até 100 itens
 const all = await repo.findAll();
 if (isSuccess(all)) {
-  console.log(all.value.items.length);      // todos os itens
-  console.log(all.value.totalItems);        // total de registros
+  console.log(all.value.items.length);              // até 100 itens
+  console.log(all.value.totalItems.getValue());     // total de registros
 }
 
 // Com paginação — 10 itens por página, página 2
-const page2 = await repo.findAll({ page: 2, pageSize: 10 });
+const page2 = await repo.findAll({
+  page: FPageNumber.createOrThrow(2),
+  pageSize: FPageSize.createOrThrow(10),
+});
 if (isSuccess(page2)) {
-  console.log(page2.value.items.length);    // até 10 itens
-  console.log(page2.value.page);            // 2
-  console.log(page2.value.totalPages);      // Math.ceil(totalItems / 10)
+  console.log(page2.value.items.length);            // até 10 itens
+  console.log(page2.value.page.getValue());         // 2
+  console.log(page2.value.totalPages.getValue());   // Math.ceil(totalItems / 10)
 }
 ```
 
 ## Próximos passos
 
-- [Mapper](/guia/application/mapper) — conversao Domain e Persistence usada pelo Repository
-- [UseCase](/guia/application/use-case) — orquestracao que utiliza o Repository
+- [Mapper](/guia/application/mapper) — conversão Domain e Persistence usada pelo Repository
+- [UseCase](/guia/application/use-case) — orquestração que utiliza o Repository
 - [Aggregate](/guia/domain-models/aggregate) — domain model armazenado pelo Repository

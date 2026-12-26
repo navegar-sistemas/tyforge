@@ -31,7 +31,7 @@ class MyApi extends ServiceHttp {
 
 ## Security
 
-- SSRF protection (private IP blocking, DNS rebinding detection)
+- SSRF protection: `FUrlOrigin` rejects private IP literals. DNS rebinding detection is opt-in: `validateEndpointDns()` accepts every host by default, so override it with `ToolNetworkSecurity.resolveAndValidate()` from `tyforge/tools/network-security`
 - CRLF injection prevention in headers
 - Redirect blocking (`redirect: "error"`)
 - Response size limit (10MB)

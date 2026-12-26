@@ -189,14 +189,18 @@ O Repository extends `RepositoryRead`/`RepositoryWrite`/`RepositoryCrud` do TyFo
 
 ```typescript
 // infra/repository-institution.ts
-import { isFailure, ok, err, isSuccess } from "tyforge";
+import {
+  isFailure, ok, err, isSuccess,
+  ExceptionUnexpected, FBoolean, FInt, Paginated,
+} from "tyforge";
 import type {
-  Exceptions, ResultPromise, Paginated,
+  Exceptions, Result, ResultPromise, TEntityId,
+  IPaginationParams,
 } from "tyforge";
 import { RepositoryRead } from "tyforge";
 import { graphqlService } from "../api/graphqlService";
 import { INSTITUTION_LIST_QUERY } from "../api/queries";
-import {
+import type {
   Institution,
 } from "@core/domain/institution.aggregate";
 import {
@@ -209,32 +213,51 @@ import {
 export class RepositoryInstitution
   extends RepositoryRead<Institution>
 {
-  protected readonly _classInfo = {
-    name: "RepositoryInstitution",
-    version: "1.0.0",
-    description: "Financial institution repository",
-  };
-
   private readonly mapper = new MapperInstitution();
 
-  async exists(id) { /* ... */ }
-  async existsMany(ids) { /* ... */ }
+  async exists(
+    id: TEntityId,
+  ): ResultPromise<FBoolean, Exceptions> {
+    const result = await this.findById(id);
+    if (isFailure(result)) return result;
+    return ok(
+      FBoolean.createOrThrow(result.value !== null),
+    );
+  }
 
-  async findById(id) {
+  async existsMany(
+    ids: TEntityId[],
+  ): ResultPromise<Map<string, FBoolean>, Exceptions> {
+    const map = new Map<string, FBoolean>();
+    for (const id of ids) {
+      const result = await this.exists(id);
+      if (isFailure(result)) return result;
+      map.set(String(id.getValue()), result.value);
+    }
+    return ok(map);
+  }
+
+  async findById(
+    id: TEntityId,
+  ): ResultPromise<Institution | null, Exceptions> {
     const cached =
       useTransferStore.getState().institutions;
     const found = cached.find(
-      (b) => b.code === String(id.getValue()),
+      (b) => b.id === id.getValue(),
     );
     if (found) return this.mapper.toDomain(found);
     return ok(null);
   }
 
-  async findAll(params?) {
+  async findAll(
+    params?: IPaginationParams,
+  ): ResultPromise<Paginated<Institution>, Exceptions> {
     const cached =
       useTransferStore.getState().institutions;
     if (cached.length > 0) {
-      return this.mapper.toDomainPaginated(cached);
+      const items = this.mapper.toDomainMany(cached);
+      if (isFailure(items)) return items;
+      return this.paginate(items.value, params);
     }
 
     const result = await graphqlService.doQuery(
@@ -245,10 +268,10 @@ export class RepositoryInstitution
     const raw = result.value?.institutions;
     if (!Array.isArray(raw)) {
       return err(
-        ExceptionUnexpected.create(
-          "RepositoryInstitution.findAll",
-          "Expected array from API",
-        ),
+        ExceptionUnexpected.create({
+          message:
+            "RepositoryInstitution.findAll: expected array from API",
+        }),
       );
     }
 
@@ -263,15 +286,26 @@ export class RepositoryInstitution
         .setInstitutions(persisted.value);
     }
 
-    return Paginated.create({
-      items: items.value,
-      totalItems: items.value.length,
-      page: 1,
-      pageSize: items.value.length,
+    return this.paginate(items.value, params);
+  }
+
+  // FPageSize aceita de 1 a 100
+  private paginate(
+    items: Institution[],
+    params?: IPaginationParams,
+  ): Result<Paginated<Institution>, Exceptions> {
+    const page = params?.page.getValue() ?? 1;
+    const pageSize = params?.pageSize.getValue() ?? 100;
+    const start = (page - 1) * pageSize;
+    return Paginated.create<unknown, Institution>({
+      items: items.slice(start, start + pageSize),
+      totalItems: items.length,
+      page,
+      pageSize,
     });
   }
 
-  async count() {
+  async count(): ResultPromise<FInt, Exceptions> {
     const result = await this.findAll();
     if (isFailure(result)) return result;
     return ok(result.value.totalItems);
@@ -293,7 +327,7 @@ import type {
   DtoReqTedTransfer,
 } from "@core/dtos/dto-req-ted-transfer";
 import { Transfer } from "@core/domain/transfer.aggregate";
-import { RepositoryTransfer } from "@infra/repository-transfer";
+import type { RepositoryTransfer } from "@infra/repository-transfer";
 
 export class TedTransferUseCase {
   constructor(
@@ -534,7 +568,7 @@ class RepositoryTransfer {
 // ✅ — Repository genérico, UseCase específico
 class RepositoryTransfer
   extends RepositoryWrite<Transfer> {
-  // create() — genérico, herdado
+  // create() — genérico, do contrato RepositoryWrite
 }
 class TedTransferUseCase {
   execute(dto) { // específico de negócio
@@ -570,7 +604,7 @@ const items = this.mapper.toDomainMany(raw);
 
 | Dado | Onde | Formato | Por quê |
 |------|------|---------|---------|
-| Valor do input | `useTypedField` | `string` | Efêmero |
+| Valor do input | `useState` da tela | `string` | Efêmero |
 | Lista de instituições | Store | `TInstitutionJson[]` | Cache compartilhado |
 | Instituição selecionada | Store | `TInstitutionJson` | Persiste entre steps |
 | Resultado | Store | `ITransferResultModel` | Cache para confirmação |

@@ -12,9 +12,11 @@ O Mapper é a ponte entre as duas camadas. Ele NÃO contém lógica de negócio 
 ## Interface IMapper
 
 ```typescript
-import type { IMapper } from "tyforge";
-
-interface IMapper<TAggregate, TPersistence> {
+// Exportada por "tyforge": import type { IMapper } from "tyforge";
+interface IMapper<
+  TAggregate extends Aggregate<IEntityProps>,
+  TPersistence,
+> {
   toDomain(raw: TPersistence): Result<TAggregate, Exceptions>;
   toDomainMany(raw: TPersistence[]): Result<TAggregate[], Exceptions>;
   toPersistence(domain: TAggregate): Result<TPersistence, Exceptions>;
@@ -102,9 +104,9 @@ class User extends Aggregate<TUserProps, TUserJson>
 ### 2. Implementar o Mapper
 
 ```typescript
-import { ok, all, isFailure } from "tyforge";
+import { ok, all, isFailure, Paginated } from "tyforge";
 import type {
-  IMapper, Result, Exceptions, Paginated,
+  IMapper, Result, Exceptions,
 } from "tyforge";
 
 class MapperUser implements IMapper<User, TUserJson> {
@@ -158,13 +160,15 @@ class RepositoryUser extends RepositoryCrud<User> {
   constructor(
     private readonly mapper: MapperUser,
     private readonly prisma: PrismaClient,
-  ) {}
+  ) {
+    super();
+  }
 
   async findById(
     id: TEntityId,
   ): ResultPromise<User | null, Exceptions> {
     const raw = await this.prisma.user.findUnique({
-      where: { id: Number(id.getValue()) },
+      where: { id: id.getValue() },
     });
     if (!raw) return ok(null);
     return this.mapper.toDomain(raw);
@@ -173,8 +177,8 @@ class RepositoryUser extends RepositoryCrud<User> {
   async findAll(
     params?: IPaginationParams,
   ): ResultPromise<Paginated<User>, Exceptions> {
-    const page = params?.page ?? 1;
-    const pageSize = params?.pageSize ?? 20;
+    const page = params?.page.getValue() ?? 1;
+    const pageSize = params?.pageSize.getValue() ?? 20;
     const [rows, total] = await Promise.all([
       this.prisma.user.findMany({
         skip: (page - 1) * pageSize,
@@ -183,7 +187,7 @@ class RepositoryUser extends RepositoryCrud<User> {
       this.prisma.user.count(),
     ]);
 
-    const paginated = Paginated.create({
+    const paginated = Paginated.create<unknown, TUserJson>({
       items: rows,
       totalItems: total,
       page,
@@ -202,6 +206,8 @@ class RepositoryUser extends RepositoryCrud<User> {
     await this.prisma.user.create({ data: data.value });
     return ok(user);
   }
+
+  // ... demais métodos abstratos de RepositoryCrud
 }
 ```
 
@@ -214,7 +220,7 @@ class RepositoryUser extends RepositoryCrud<User> {
 5. **`toPersistence()` usa `serialize("redacted")`** — deep unwrap de TypeFields para primitivos, com todos os campos; os outros níveis gravariam `"[REDACTED]"` no lugar dos campos `private` e `redacted`
 6. **Result em tudo** — se a conversão falhar (dado corrompido no banco), retorna `err()` em vez de throw
 7. **`all()` para batch** — `toDomainMany` e `toPersistenceMany` usam `all()` que falha no primeiro erro
-8. **Mapper NÃO monta DtoRes** — DtoRes é responsabilidade do controller/use-case, não do mapper
+8. **Mapper NÃO monta DtoRes** — DtoRes é responsabilidade do controller/use-case, não do mapper. `fromDomain()` é um factory que a sua classe `DtoRes` declara e que retorna `Result`; a base não o oferece
 
 ## Fluxo completo
 
@@ -306,5 +312,6 @@ class MapperUser {
 // ✅ CORRETO — DtoRes montado no controller/use-case
 const user = await this.useCase.execute(dto);
 const response = DtoResUser.fromDomain(user);
-return response.toJSON();
+if (isFailure(response)) throw response.error;
+return response.value.toJSON();
 ```

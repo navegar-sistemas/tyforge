@@ -5,7 +5,7 @@
  * (React Native, browsers) and verifies TyForge works correctly
  * with automatic fallback to sequential processing.
  *
- * Usage: node test.js
+ * Usage: node test.mjs
  */
 
 // ── Import TyForge ──────────────────────────────────────────────

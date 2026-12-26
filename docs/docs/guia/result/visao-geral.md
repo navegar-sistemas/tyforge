@@ -13,22 +13,22 @@ O TyForge utiliza o **Result pattern** como base para todo tratamento de erros n
 |---------|-----------|----------------|
 | **Explicitação** | Erros são invisíveis na assinatura da função | O tipo de retorno declara que pode falhar |
 | **Composição** | Requer blocos aninhados de try/catch | Composição funcional com `map`, `flatMap`, `fold` |
-| **Segurança de tipos** | `catch(e)` recebe `unknown` | `Failure<E>` preserva o tipo do erro |
-| **Performance** | Stack trace capturado em todo throw | Stack trace lazy — só quando necessário |
+| **Segurança de tipos** | `catch(e)` recebe `unknown` | `Result<T, E>` preserva o tipo do erro |
+| **Performance** | Lançar e capturar desfaz a pilha de chamadas a cada erro | O erro volta como um valor de retorno comum |
 
 ## Definição do tipo
 
 ```typescript
-type Result<T, E = string> = Success<T> | Failure<E>;
+type Result<T, E = string> = ISuccess<T> | IFailure<E>;
 
 type ResultPromise<T, E> = Promise<Result<T, E>>;
 
-interface Success<T> {
+interface ISuccess<T> {
   success: true;
   value: T;
 }
 
-interface Failure<E> {
+interface IFailure<E> {
   success: false;
   error: E;
 }
@@ -43,7 +43,7 @@ O parâmetro de erro `E` tem default `string`, mas no TyForge é tipicamente `Ex
 ### Criando Results
 
 ```typescript
-import { ok, err, isSuccess, isFailure } from "tyforge";
+import { ok, err } from "tyforge";
 
 // Sucesso
 const sucesso = ok(42);
@@ -67,7 +67,7 @@ if (isSuccess(result)) {
 }
 
 if (isFailure(result)) {
-  // TypeScript sabe que result.error é Exceptions
+  // TypeScript sabe que result.error é ExceptionValidation
   console.error(result.error);
 }
 ```
@@ -92,7 +92,7 @@ map(err("falha"), (n) => n * 2); // => err("falha")
 Encadeia operações que retornam Result, evitando Result aninhados:
 
 ```typescript
-import { ok, flatMap } from "tyforge";
+import { ok, err, flatMap } from "tyforge";
 
 const validarPositivo = (n: number) =>
   n > 0 ? ok(n) : err("deve ser positivo");
@@ -139,7 +139,7 @@ getOrElse(ok(42), 0);       // => 42
 getOrElse(err("falha"), 0); // => 0
 
 // Também aceita uma função lazy
-getOrElse(err("falha"), () => calcularPadrão());
+getOrElse(err("falha"), () => Date.now());
 ```
 
 ### orElse
@@ -164,6 +164,27 @@ all([ok(1), ok(2), ok(3)]); // => ok([1, 2, 3])
 all([ok(1), err("x"), ok(3)]); // => err("x")
 ```
 
+### allSettled
+
+Como o `all`, mas percorre todos os itens e junta todos os erros:
+
+```typescript
+import { ok, err, allSettled } from "tyforge";
+
+allSettled([ok(1), ok(2)]); // => ok([1, 2])
+allSettled([ok(1), err("x"), err("y")]); // => err(["x", "y"])
+```
+
+### toPromise
+
+Converte o Result em Promise: sucesso resolve com o valor, falha rejeita com o erro:
+
+```typescript
+import { ok, toPromise } from "tyforge";
+
+await toPromise(ok(42)); // => 42
+```
+
 ## OK_TRUE — Singleton de validação
 
 Para validações que retornam apenas `true` em caso de sucesso, o TyForge fornece o singleton `OK_TRUE`:
@@ -177,15 +198,17 @@ export const OK_TRUE: Result<true, never> = Object.freeze({
 
 Como é congelado com `Object.freeze()`, `OK_TRUE` elimina **toda alocação** no hot path de validação. Em vez de criar um novo objeto `{ success: true, value: true }` a cada chamada, todos os TypeFields reutilizam a mesma referência.
 
+O singleton `OK_FALSE` faz o mesmo para um sucesso com valor `false`.
+
 Isso é especialmente importante em cenários de validação em massa, onde milhares de campos são validados por segundo.
 
 ## Integração com o restante do framework
 
 O Result pattern permeia todo o framework:
 
-- **TypeFields**: `FString.create()`, `FEmail.create()`, `FInt.create()` — todos retornam `Result<TInstance, Exceptions>`.
+- **TypeFields**: `FString.create()`, `FEmail.create()`, `FInt.create()` — todos retornam `Result<TInstance, ExceptionValidation>`.
 - **SchemaBuilder**: `validator.create()` e `validator.assign()` retornam `Result<InferProps<T>, Exceptions>`.
-- **Domain Models**: `Entity.create()`, `ValueObject.create()` e `Aggregate.create()` retornam Result.
+- **Domain Models**: os métodos `create()` e `assign()` das suas subclasses de `Entity`, `ValueObject` e `Aggregate` retornam Result.
 
 ```typescript
 import { FEmail, SchemaBuilder, isSuccess } from "tyforge";
@@ -195,7 +218,7 @@ import type { ISchema } from "tyforge";
 const emailResult = FEmail.create("usuario@email.com");
 
 // Schema retorna Result
-const schema = { email: { type: FEmail, required: true } } satisfies ISchema;
+const schema = { email: { type: FEmail } } satisfies ISchema;
 const validator = SchemaBuilder.compile(schema);
 const schemaResult = validator.create({ email: "usuario@email.com" });
 

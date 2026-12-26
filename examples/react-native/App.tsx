@@ -56,7 +56,7 @@ class TestApi extends ServiceHttp {
   readonly endpoint = FUrlOrigin.createOrThrow("https://api.test.com");
 
   protected async getAuthHeaders() {
-    return ok({} as Record<string, FString>);
+    return ok<Record<string, FString>>({});
   }
 }
 

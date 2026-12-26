@@ -38,25 +38,28 @@ if (isSuccess(result)) {
 
 O TypeScript infere automaticamente o tipo de `props` a partir do schema. Campos com `required: false` tornam-se opcionais no tipo resultante.
 
-## Duas APIs Disponíveis
+## API
 
-O SchemaBuilder oferece duas formas de uso:
+O SchemaBuilder é usado através do método estático `compile()`:
 
-### `compile()` — Recomendado
+### `compile()`
 
 ```typescript
 const validator = SchemaBuilder.compile(schema);
 
-// Validação completa (criação)
+// Validação completa (dados novos, de fontes externas)
 const resultado = validator.create(dados);
 
-// Validação parcial (atualização)
-const resultadoParcial = validator.assign(dados);
+// Hidratação (dados já validados, ex.: vindos do banco)
+const hidratado = validator.assign(dados);
+
+// Validação em lote
+const lote = await validator.batchCreate(itens);
 ```
 
-O método `compile()` pré-analisa o schema uma única vez e retorna um validador otimizado (`ICompiledSchema`). Os campos são convertidos em uma estrutura interna (`CompiledField[]`) que elimina verificações repetidas em cada chamada. **Use esta API para schemas reutilizados muitas vezes** — o custo de compilação é pago uma vez e as validações subsequentes são mais rápidas.
+O método `compile()` retorna um validador otimizado (`ICompiledSchema`), que analisa o schema uma única vez, na primeira chamada. Os campos são convertidos em uma estrutura interna (`ICompiledField[]`) que elimina verificações repetidas em cada chamada. **Use esta API para schemas reutilizados muitas vezes** — o custo de compilação é pago uma vez e as validações subsequentes são mais rápidas.
 
-Consulte [Compilação e Modos](/guia/schema/compile) para detalhes completos sobre `create` vs `assign`.
+Consulte [Compilação e Modos](/guia/schema/compile) para detalhes completos sobre `create` vs `assign`, e [batchCreate](/guia/schema/batch-create) para a validação em lote.
 
 ## Inferência de Tipos
 
@@ -78,12 +81,12 @@ Consulte [Inferência de Tipos](/guia/schema/tipos) para a referência completa 
 | Arrays | `{ type: FString, required: true, isArray: true }` |
 | Mapas | `{ type: FString, isMap: true }` |
 | Objetos aninhados | Objetos inline sem wrapper `{ type: ... }` |
-| Entidades | `{ type: MinhaEntity, required: true }` |
+| Entidades e Value Objects | `{ type: MinhaEntity, required: true }` |
 | Metadados | `expose`, `label`, `description` no campo |
 
 ## Tratamento de Erros
 
-O SchemaBuilder retorna `Result<Props, Exceptions>` e nunca lança exceções. Cada erro de validação inclui o **field path** completo para localização precisa:
+`create()` e `assign()` retornam `Result<Props, Exceptions>`: dados inválidos nunca lançam exceções. Só um schema mal definido lança erro (`keyType` inválido ou aninhamento acima de `SchemaBuilder.maxDepth`, 50 por padrão). Cada erro de validação inclui o **field path** completo para localização precisa:
 
 ```typescript
 import { SchemaBuilder, FEmail, isFailure } from 'tyforge';

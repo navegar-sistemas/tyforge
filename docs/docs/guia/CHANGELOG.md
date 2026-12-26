@@ -10,6 +10,34 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.1] - 2026-12-26
+
+### Security
+- `FUrlOrigin`: `http://localhost.evil.com` e `http://localhost@10.0.0.5` eram aceitos, o que permitia contornar a proteção contra SSRF. O HTTP agora só é aceito quando o host é exatamente `localhost` ou `127.0.0.1`
+- `FUrlOrigin` e `ToolNetworkSecurity.isPrivateIp()`: endereços IPv6 privados fora dos prefixos `fc00:`, `fd` e `fe80:` passavam, assim como IPv4 privado embutido em IPv6 na forma hexadecimal (`::ffff:a00:1`). Agora cobrem `fc00::/7`, `fe80::/10`, `::`, IPv4-mapped, IPv4-compatible e NAT64
+- `ServiceGraphQLSecurity.sanitizeVariables()` e `ServiceWebSocketSecurity.sanitizeMessage()`: `__proto__`, `constructor` e `prototype` não eram removidos de objetos dentro de arrays aninhados (`[[{...}]]`). O limite de 50 níveis passa a valer também para esses arrays
+
+### Fixed
+- `isPrivateIp()` e `FUrlOrigin`: a faixa pública `100.128.0.0` a `100.129.255.255` era tratada como privada, e `FUrlOrigin` recusava domínios como `10.example.com`
+- Documentação, READMEs e prompts revisados contra o código: pacotes, imports, assinaturas, limites, valores impressos e nomes que não existiam foram corrigidos, e TypeFields, exceções e regras do linter que faltavam foram documentados
+- Exemplo `14`: a listagem sem parâmetros falhava com o repositório vazio ou com mais de 100 itens
+- Exemplo `15`: o `DtoRes` não tinha o campo `status`, que é obrigatório
+- Exemplo React Native atualizado de `tyforge@0.2.11` para `0.4.0`, com o lockfile refeito
+
+### Changed
+- `@tyforge/http` (`0.1.21`), `@tyforge/graphql` (`0.2.10`), `@tyforge/websocket` (`0.1.21`), `@tyforge/guard` (`0.1.16`): bump de versão para publicação
+
+### Já publicado na 0.4.0
+Mudanças que saíram na `0.4.0` sem registro na entry daquela versão:
+- `FMapKey`: novo TypeField, usado como `keyType` padrão dos mapas. O `keyType` passou a ser opcional, e um `keyType` inválido lança erro
+- `isMap` aceita schema aninhado, e `toJSON()` redige os campos com `expose` dentro de mapas de objetos
+- `batchCreate()` com `concurrency > 1`: aprovava dados inválidos em objetos aninhados, arrays de objetos e classes próprias, e podia devolver valores errados (`FCurrency` de `1.5` virava 1,5 centavo). Agora dá o mesmo resultado do modo sequencial
+- Erros em arrays e mapas de objetos apontam para o item que falhou
+- `validate` deixou de ser ignorado no atalho `[config]`
+- `DtoGraphQLRequest`: nomes de header com caracteres de controle são recusados
+- `FDateTimeISOCompact` e `FDateTimeISOFullCompact`: `formatted()` usa UTC-3, como a leitura e a escrita
+- `tyforge-guard --staged` funciona dentro de cada pacote do monorepo
+
 ## [0.4.0] - 2026-12-22
 
 > **Atenção ao atualizar**

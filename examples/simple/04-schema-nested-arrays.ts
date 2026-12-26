@@ -20,7 +20,7 @@ type TOrderJson = InferJson<typeof orderSchema>;
 
 const validator = SchemaBuilder.compile(orderSchema);
 
-// Dados validos
+// Dados válidos
 const input: TOrderJson = {
   customer: {
     name: "Maria",
@@ -128,4 +128,4 @@ if (isFailure(invalidConfig)) {
   console.log("  detalhe:", invalidConfig.error.detail);
 }
 
-console.log("\nExemplo 04 concluido");
+console.log("\nExemplo 04 concluído");

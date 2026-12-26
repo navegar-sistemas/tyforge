@@ -5,18 +5,18 @@ sidebar_position: 1
 
 # WebSocket Client
 
-O TyForge fornece uma classe base abstrata `ServiceWebSocket` para construir clientes WebSocket type-safe com Result pattern, reconnect automático e proteção contra SSRF/DNS rebinding.
+O pacote `@tyforge/websocket` fornece uma classe base abstrata `ServiceWebSocket` para construir clientes WebSocket type-safe com Result pattern, reconnect automático e proteção contra SSRF.
 
 ## Conceito
 
 `ServiceWebSocket` estende `ServiceBase` e encapsula a API nativa `WebSocket` (Node.js >=24) com:
 
 - Conversão automática de `https://` para `wss://` (e `http://localhost` para `ws://`)
-- Validação DNS contra ranges privados antes da conexão
-- Reconnect automático com backoff exponencial, jitter e delay cap de 30s
+- Ponto de extensão para validar o DNS antes da conexão (`validateEndpointDns()`)
+- Reconnect opcional com backoff exponencial, jitter e delay cap de 30s
 - Sanitização de mensagens contra prototype pollution com limite de profundidade
-- Subscribe/unsubscribe para eventos tipados
-- Timeout configurável na conexão
+- Subscribe/unsubscribe por nome de evento
+- Timeout configurável na conexão, de 1 a 300000ms
 - Retorno sempre via Result pattern
 
 ## Criando um cliente WebSocket
@@ -54,26 +54,42 @@ class ChatService extends ServiceWebSocket {
     if (isFailure(result)) throw result.error;
   }
 
-  onMessage(handler: (data: Record<string, unknown>) => void): void {
-    this.subscribe(FString.createOrThrow("chat.message"), handler);
+  onMessage(handler: (data: Record<string, unknown>) => void): Result<FString, Exceptions> {
+    return this.subscribe(FString.createOrThrow("chat.message"), handler);
   }
 }
 ```
+
+Chame `subscribe()` depois do `connect()`: sem conexão, ele retorna `ExceptionWebSocket.subscriptionFailed()`. O valor de sucesso é o identificador da inscrição, usado no `unsubscribe()`.
+
+## Métodos
+
+Todos são `protected`, para uso dentro da classe concreta:
+
+| Método | Retorno | Descrição |
+|--------|---------|-----------|
+| `connect(options?)` | `TWebSocketResult<FString>` | Abre a conexão. Opções: `headers`, `authenticated`, `timeout`, `reconnect`, `maxReconnectAttempts` |
+| `disconnect()` | `TWebSocketResult<void>` | Fecha a conexão aberta sem disparar o reconnect e remove as inscrições |
+| `send(event, data)` | `TWebSocketResult<void>` | Envia `{ event, data }` em JSON |
+| `subscribe(event, handler)` | `Result<FString, Exceptions>` | Registra um handler para o evento |
+| `unsubscribe(subscriptionId)` | `Result<void, Exceptions>` | Remove uma inscrição |
+
+`TWebSocketResult<T>` é `Promise<Result<T, Exceptions>>`.
 
 ## Segurança
 
 | Proteção | Descrição |
 |----------|-----------|
-| DNS rebinding | `validateEndpointDns()` resolve hostname e valida contra IPs privados antes da conexão |
-| IPs privados | Bloqueia 10.x, 172.16-31.x, 192.168.x, 169.254.x, 127.x, CGNAT, IPv6 link-local/ULA |
-| IPv4-mapped IPv6 | Detecta `::ffff:10.0.0.1` e re-valida o IPv4 embutido |
-| Prototype pollution | `sanitizeMessage()` recursiva com `DANGEROUS_KEYS` filtering |
+| IPs privados | `FUrlOrigin` rejeita 10.x, 172.16-31.x, 192.168.x, 169.254.x, 127.x (exceto `http://127.0.0.1`), CGNAT e IPv6 loopback, link-local e ULA no endpoint |
+| DNS rebinding | Opcional: `validateEndpointDns()` aceita qualquer host por padrão. Sobrescreva-o com `ToolNetworkSecurity.resolveAndValidate()`, de `tyforge/tools/network-security`, que também reconhece IPv4-mapped IPv6 (`::ffff:10.0.0.1`) |
+| Header injection | Headers sanitizados contra CRLF, null bytes e prototype pollution |
+| Prototype pollution | `sanitizeMessage()` remove `__proto__`, `constructor` e `prototype` de objetos e arrays aninhados |
 | Profundidade | Limite de 50 níveis na sanitização — retorna `Result` com erro explícito |
 | Tamanho | Mensagens acima de 10MB são descartadas antes do `JSON.parse` |
 
 ## Reconnect
 
-O reconnect automático usa backoff exponencial com jitter:
+O reconnect é desligado por padrão. Com `reconnect: FBoolean.createOrThrow(true)` no `connect()`, ele usa backoff exponencial com jitter:
 
 - Base delay: 1s, dobrando a cada tentativa
 - Delay cap: 30s (nunca excede)

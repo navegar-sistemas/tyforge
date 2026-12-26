@@ -28,10 +28,9 @@ class MyGraphQL extends ServiceGraphQL {
 ## Security
 
 - Introspection query blocking
-- SSRF protection (private IP blocking, DNS rebinding detection)
+- SSRF protection: `FUrlOrigin` rejects private IP literals. DNS rebinding detection is opt-in: `validateEndpointDns()` accepts every host by default, so override it with `ToolNetworkSecurity.resolveAndValidate()` from `tyforge/tools/network-security`
 - Prototype pollution protection in variables
 - Sanitization depth limit (50 levels)
-- Response size limit (10MB)
 - Redirect blocking (`redirect: "error"`)
 - Timeout validation (1-300000ms)
 

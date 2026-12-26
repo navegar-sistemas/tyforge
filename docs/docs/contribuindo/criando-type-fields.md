@@ -9,17 +9,19 @@ Este guia documenta o processo completo para criar um novo TypeField no TyForge.
 
 ## Quando criar um TypeField
 
-Se o projeto consumidor precisar de um formato que não existe (ex: CPF, CNPJ, telefone, moeda), o TypeField deve ser criado **dentro do TyForge** em `src/type-fields/`. A filosofia do projeto é zero boilerplate: instalar, importar, usar.
+Se o projeto consumidor precisar de um formato que não existe, o TypeField deve ser criado **dentro do TyForge**, em `packages/tyforge/src/type-fields/`. Os caminhos desta página partem de `packages/tyforge/`. A filosofia do projeto é zero boilerplate: instalar, importar, usar.
 
 ## Estrutura obrigatória
 
-Arquivo: `src/type-fields/{nome-em-ingles}.typefield.ts`
+Arquivo: `src/type-fields/{categoria}/{nome-em-ingles}.typefield.ts`
 
-O exemplo abaixo mostra a estrutura completa de um TypeField para CPF:
+As categorias existentes são `primitive`, `identity`, `person`, `banking`, `document`, `address`, `http`, `graphql`, `security`, `tracking`, `pagination` e `url`. A classe base fica em `_base/`.
+
+O exemplo abaixo mostra a estrutura completa de um TypeField para CPF. Ele é didático: o TyForge já traz o `FDocumentCpf`, que também valida os dígitos verificadores.
 
 ```typescript
-import { TypeField, TValidationLevel } from "@tyforge/type-fields/type-field.base";
-import { ITypeFieldConfig } from "@tyforge/type-fields/type-field.config";
+import { TypeField, TValidationLevel } from "@tyforge/type-fields/_base/type-field.base";
+import { ITypeFieldConfig } from "@tyforge/type-fields/_base/type-field.config";
 import { Result, ok, err, isFailure, OK_TRUE } from "@tyforge/result";
 import { ExceptionValidation } from "@tyforge/exceptions/validation.exception";
 import { TypeGuard } from "@tyforge/tools/type_guard";
@@ -50,7 +52,6 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
     if (!base.success) return base;
     if (validateLevel !== "full") return OK_TRUE;
 
-    // Regras de negócio específicas do CPF
     const digits = value.replace(/\D/g, "");
     if (digits.length !== 11) {
       return err(ExceptionValidation.create(fieldPath, "CPF must have exactly 11 digits"));
@@ -125,37 +126,42 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
 | Propriedade | Tipo | Descrição |
 |-------------|------|-----------|
 | `typeInference` | `override readonly` | Nome da classe como string literal para inferência de tipo |
-| `config` | `override readonly ITypeFieldConfig<T>` | Configuração com `jsonSchemaType` e `serializeAsString` obrigatórios |
+| `config` | `override readonly ITypeFieldConfig<T>` | Configuração com `jsonSchemaType` e os limites do tipo: `minLength` e `maxLength` para string; `min`, `max` e `decimalPrecision` para number. `serializeAsString` é opcional para o compilador, mas a convenção é sempre declará-lo |
 
 ## Registrar exports
 
-Após criar o arquivo do TypeField, registrar os exports em dois locais.
+Após criar o arquivo do TypeField, registrar os exports no `index.ts` da categoria.
 
-### 1. `src/type-fields/index.ts`
+### 1. `src/type-fields/{categoria}/index.ts`
 
 ```typescript
-export { FCpf, TCpf, TCpfFormatted } from "./cpf.typefield";
+export { FCpf } from "./cpf.typefield";
+export type { TCpf, TCpfFormatted } from "./cpf.typefield";
 ```
 
 Exportar sempre os três artefatos: a classe `F`, o tipo primitivo `T` e o tipo formatado `TFormatted`.
 
-### 2. `src/index.ts`
+### 2. API pública
 
-Na seção de Type Fields:
+Não é preciso mexer em mais nada quando a categoria já existe. O `src/type-fields/index.ts` reexporta cada categoria, e o `src/index.ts` reexporta o `src/type-fields/index.ts`, então a classe e os tipos ficam públicos:
 
 ```typescript
-export { FCpf } from "./type-fields/cpf.typefield";
+// src/type-fields/index.ts
+export * from "./document";
+
+// src/index.ts
+export * from "./type-fields";
 ```
 
-Na API pública, exportar apenas a classe.
+Para uma categoria nova, crie a pasta com o seu `index.ts` e adicione a linha `export *` em `src/type-fields/index.ts`.
 
 ## Enums como TypeField
 
 TypeFields que representam um conjunto fechado de valores utilizam um objeto `as const` com prefixo `O`:
 
 ```typescript
-import { TypeField } from "@tyforge/type-fields/type-field.base";
-import { ITypeFieldConfig } from "@tyforge/type-fields/type-field.config";
+import { TypeField } from "@tyforge/type-fields/_base/type-field.base";
+import { ITypeFieldConfig } from "@tyforge/type-fields/_base/type-field.config";
 import { Result, ok, err, isFailure } from "@tyforge/result";
 import { ExceptionValidation } from "@tyforge/exceptions/validation.exception";
 import { TypeGuard } from "@tyforge/tools/type_guard";
@@ -252,18 +258,21 @@ export class FPaymentMethod extends TypeField<TPaymentMethod, TPaymentMethodForm
 
 ### Registrar exports de enums
 
-No barrel, exportar também o objeto `O`:
+No `index.ts` da categoria, exportar também o objeto `O` e o tipo `TKey`:
 
 ```typescript
-// src/type-fields/index.ts
-export {
-  FPaymentMethod, TPaymentMethod, TPaymentMethodFormatted, OPaymentMethod,
+// src/type-fields/banking/index.ts
+export { FPaymentMethod, OPaymentMethod } from "./payment-method.typefield";
+export type {
+  TPaymentMethod,
+  TPaymentMethodFormatted,
+  TKeyPaymentMethod,
 } from "./payment-method.typefield";
 ```
 
 ## TypeFields locale-aware
 
-TypeFields que dependem de localidade (ex: `FBankCode`, `FBankBranch`, `FStateCode`, `FBankAccountNumber`) utilizam `TypeField.localeRegion` para aplicar regras específicas no `validateRules()`. O método `formatted("data")` utiliza `TypeField.localeData` para formatar valores destinados a APIs ou persistência. Não há herança por locale — uma única classe com lógica condicional via `switch` exaustivo:
+TypeFields que dependem de localidade (`FBankCode`, `FBankBranch`, `FBankAccountNumber`, `FStateCode`, `FZipCode`, `FPhoneNumber` e `FDocumentId`) utilizam `TypeField.localeRegion` para aplicar regras específicas no `validateRules()`. Nos TypeFields numéricos e de moeda, o método `formatted("data")` utiliza `TypeField.localeData` para formatar valores destinados a APIs ou persistência; nos de data, ele devolve o mesmo valor de `toString()`. Não há herança por locale — uma única classe com lógica condicional via `switch` exaustivo. Trecho do `FBankCode` (`src/type-fields/banking/bank-code.typefield.ts`):
 
 ```typescript
 protected override validateRules(
@@ -306,13 +315,13 @@ protected override validateRules(
 - O locale padrão é `"us"` (Estados Unidos)
 - Para configurar o locale, usar `TypeField.configure({ localeRegion: "br", localeData: "br" })` no bootstrap da aplicação
 - Locales suportados: `"us"` (Estados Unidos), `"br"` (Brasil)
-- `localeData` controla formatação para API/persistência via `formatted("data")`
+- `localeData` controla a formatação de números e moedas para API/persistência via `formatted("data")`, e `localeDisplay` controla a formatação de exibição via `formatted()`
 
 ## Checklist de validação
 
 Antes de considerar um TypeField como concluído, verificar **todos** os itens:
 
-- [ ] Arquivo em `src/type-fields/{nome}.typefield.ts`
+- [ ] Arquivo em `src/type-fields/{categoria}/{nome}.typefield.ts`
 - [ ] Exporta 2 type aliases: `T{Nome}` + `T{Nome}Formatted`
 - [ ] Nome da classe em inglês com prefixo `F`
 - [ ] Constructor é `private`
@@ -329,9 +338,9 @@ Antes de considerar um TypeField como concluído, verificar **todos** os itens:
 - [ ] Zero `as` casts
 - [ ] Zero `any`
 - [ ] Zero `!` non-null assertions
-- [ ] Zero `tyforge-lint-disable`
-- [ ] Exportado em `src/type-fields/index.ts` (3 exports: `F` + `T` + `TFormatted`)
-- [ ] Exportado em `src/index.ts`
+- [ ] Zero `tyforge-guard-disable`
+- [ ] Exportado em `src/type-fields/{categoria}/index.ts` (3 exports: `F` + `T` + `TFormatted`; enums também `O` + `TKey`)
 - [ ] `npm run typecheck` passa
 - [ ] `npm run test` passa
-- [ ] `npx tyforge-lint` -- zero erros e zero warnings
+- [ ] `npm run format:check` passa (`npm run format` corrige)
+- [ ] `npm run guard` -- zero erros e zero warnings

@@ -40,7 +40,7 @@ Na prática, isso resulta em:
 
 - **Alta taxa de acerto na primeira tentativa** — o código gerado tende a compilar e passar nas validações sem ajustes, graças às restrições do sistema de tipos e do linter
 - **Saída consistente** — independente do modelo ou da sessão, a estrutura gerada para Entities, UseCases e TypeFields segue o mesmo padrão
-- **Autocorreção automática** — erros são rapidamente identificados por `tsc` e `tyforge-lint`, reduzindo iteração manual
+- **Autocorreção automática** — erros são rapidamente identificados por `tsc` e `tyforge-guard`, reduzindo iteração manual
 - **Composição segura** — a IA consegue construir modelos complexos combinando TypeFields, schemas e eventos de domínio sem depender de contexto global
 
 O resultado: menos tentativa e erro, mais código utilizável desde a primeira geração.
@@ -100,7 +100,7 @@ if (isSuccess(result)) {
 ### Result pattern — error handling funcional
 
 ```typescript
-import { ok, err, isSuccess, isFailure } from "tyforge";
+import { ok, err, map, flatMap, fold } from "tyforge";
 import type { Result } from "tyforge";
 
 function divide(a: number, b: number): Result<number, Error> {
@@ -108,13 +108,13 @@ function divide(a: number, b: number): Result<number, Error> {
   return ok(a / b);
 }
 
-const result = divide(10, 2)
-  .map(v => v * 100)           // 500
-  .flatMap(v => divide(v, 5))  // 100
-  .fold(
-    value => `Resultado: ${value}`,
-    error => `Erro: ${error.message}`,
-  );
+const scaled = map(divide(10, 2), v => v * 100);     // ok(500)
+const divided = flatMap(scaled, v => divide(v, 5));  // ok(100)
+const message = fold(
+  divided,
+  value => `Resultado: ${value}`,
+  error => `Erro: ${error.message}`,
+);
 // "Resultado: 100"
 ```
 
@@ -146,21 +146,22 @@ price.formatted();      // "1.234,50" (formato brasileiro)
 ### Aritmética monetária — zero problemas de ponto flutuante
 
 ```typescript
-import { FMoney, FCurrency } from "tyforge";
+import { FMoney, FCurrency, isSuccess } from "tyforge";
 
 const a = FCurrency.createOrThrow(0.1);
 const b = FCurrency.createOrThrow(0.2);
-const sum = a.add(b);
+const sum = a.add(b); // Result<FMoney, ExceptionValidation>
+if (isSuccess(sum)) sum.value.toDecimal(); // 0.3
 // 0.1 + 0.2 = 0.30 (não 0.30000000000000004)
 // Internamente: 10 + 20 = 30 centavos
 
 const price = FMoney.createOrThrow(1050);  // 1050 centavos
-price.toDecimal();    // 10.50
+price.toDecimal();    // 10.5
 price.isPositive();   // true
 price.isZero();       // false
 
 const discount = FMoney.createOrThrow(200);
-const final = price.subtract(discount); // 850 centavos
+const final = price.subtract(discount); // ok(850 centavos)
 ```
 
 ### Domain Models — Entity, Aggregate, Domain Events
@@ -236,7 +237,7 @@ const schema = {
 ### Sistema de locale — display + region + data, configurados independentemente
 
 ```typescript
-import { TypeField, FBankCode, FCurrency, FDocumentCpf } from "tyforge";
+import { TypeField, FBankCode, FCurrency } from "tyforge";
 
 // Configurar três eixos separadamente: exibição, regras de região e formatação de dados
 TypeField.configure({ localeDisplay: "br", localeRegion: "br", localeData: "br" });
@@ -248,7 +249,7 @@ FBankCode.createOrThrow("60701190"); // OK (ISPB do Itaú)
 FCurrency.createOrThrow(1234.50).formatted(); // "1.234,50"
 
 // localeData: "br" → formatted("data") para formatação de API/persistência
-FCurrency.createOrThrow(1234.50).formatted("data"); // formato para API
+FCurrency.createOrThrow(1234.50).formatted("data"); // "1.234,50"
 
 // Tipos estritos (TLocaleDisplay, TLocaleRegion, TLocaleData) com exhaustive switch:
 // adicionar um novo locale causa erros de compilação onde o tratamento está faltando
@@ -269,7 +270,7 @@ FInt.formCreate("1e5");           // rejeitado (notação científica não permi
 ### Validação em lote com workers paralelos
 
 ```typescript
-import { SchemaBuilder, FString, FEmail, batchCreate } from "tyforge";
+import { SchemaBuilder, FString, FEmail } from "tyforge";
 import type { ISchema } from "tyforge";
 
 const schema = {
@@ -277,37 +278,42 @@ const schema = {
   email: { type: FEmail },
 } satisfies ISchema;
 
+const validator = SchemaBuilder.compile(schema);
+
 const items = Array.from({ length: 10000 }, (_, i) => ({
   name: `User ${i}`,
   email: `user${i}@company.com`,
 }));
 
 // Sequencial
-const result = await batchCreate(schema, items);
+const sequential = await validator.batchCreate(items);
 
 // Paralelo com 4 worker threads
-const result = await batchCreate(schema, items, { concurrency: 4 });
-// result.successes: itens validados
-// result.errors: itens que falharam com índice + detalhe do erro
+const parallel = await validator.batchCreate(items, { concurrency: 4 });
+// parallel.ok: itens validados
+// parallel.errors: itens que falharam com índice + detalhe do erro
 ```
 
-### Exceptions — RFC 7807 com stack trace lazy
+### Exceptions — RFC 7807
 
 ```typescript
-import { ExceptionValidation, ExceptionBusiness, ExceptionNotFound, OHttpStatus } from "tyforge";
+import { ExceptionValidation } from "tyforge";
 
 const err = ExceptionValidation.create("email", "Invalid email format");
 err.status; // 400
 err.toJSON();
 // {
-//   type: "validation",
-//   title: "Validation Error",
-//   status: 400,
+//   type: "ExceptionValidation",
+//   title: "Erro de Validação",
 //   detail: "Invalid email format",
-//   code: "email"
+//   status: 400,
+//   instance: "",
+//   uri: "",
+//   field: "email",
+//   code: "VALIDATION_ERROR",
+//   additionalFields: undefined,
+//   retriable: true
 // }
-
-// Stack trace capturado apenas quando acessado (lazy) — custo zero em validação em lote
 ```
 
 ### Schemas aninhados e arrays
@@ -330,57 +336,59 @@ const orderSchema = {
 } satisfies ISchema;
 
 // Validação profundamente aninhada com paths indexados:
-// "items[2].price" → "Value must be an integer (cents)"
+// "items[2].price" → "Value must have at most 0 decimal places."
 ```
 
 ### Linter — impõe convenções automaticamente
 
 ```bash
-npx tyforge-lint              # verifica todos os .ts
-npx tyforge-lint --staged     # verifica apenas arquivos staged
-npx tyforge-lint --fix        # auto-corrige o que for possível
-npx tyforge-lint --init       # configura pre-commit hooks (Husky/Lefthook/nativo)
+npm install --save-dev @tyforge/guard
+
+npx tyforge-guard             # verifica todos os .ts
+npx tyforge-guard --staged    # verifica apenas arquivos staged
+npx tyforge-guard --fix       # auto-corrige o que for possível
+npx tyforge-guard --init      # configura pre-commit hooks (Husky/Lefthook/nativo)
 ```
 
-10 regras: `no-any`, `no-cast`, `no-non-null`, `no-ts-ignore`, `no-export-default`, `no-to-json-lowercase`, `no-new-type-field`, `no-magic-http-status`, `no-declare`, `no-satisfies-without-prefix`.
+Regras: `no-any`, `no-cast`, `no-non-null`, `no-ts-ignore`, `no-export-default`, `no-to-json-lowercase`, `no-new-type-field`, `no-magic-http-status`, `no-declare`, `no-satisfies-without-prefix`, `no-console`, `no-throw-in-domain`, `no-direct-domain-instantiation`, `no-numeric-separator`, `no-prettier-ignore`, `max-line-length`, `no-public-constructor-domain`, `no-invalid-factory-signature`.
 
 ## Módulos
 
 | Módulo | Descrição |
 |--------|-----------|
-| **Result Pattern** | `ok()`, `err()`, `map`, `flatMap`, `fold`, `match`, `all`, `allSettled`, `toPromise` — error handling funcional com zero exceções |
+| **Result Pattern** | `ok()`, `err()`, `map`, `flatMap`, `fold`, `match`, `getOrElse`, `orElse`, `all`, `allSettled`, `toPromise` — error handling funcional com zero exceções |
 | **Schema Builder** | Validação compilada de schemas com inferência `InferProps`/`InferJson`, objetos aninhados, arrays, `batchCreate`, `composeSchema` |
 | **Type Fields** | Value Objects validadores — strings, emails, moeda, bancário, documentos, PIX, segurança, enums, datas, identificadores |
 | **Domain Models** | Entity, ValueObject, Aggregate (com domain events), Dto, DtoReq, DtoRes — building blocks DDD completos |
-| **Exceptions** | Tipos RFC 7807 com stack trace lazy e constantes `OHttpStatus` |
+| **Exceptions** | Tipos RFC 7807 com factory methods e constantes `OHttpStatus` |
 | **Application** | UseCase, IMapper, Saga, DomainEventDispatcher, interfaces CQRS |
 | **Infrastructure** | Repository, RepositoryRead, RepositoryWrite, RepositoryCrud, Paginated, ServiceBase, IUnitOfWork, IOutbox |
-| **HTTP Client** | Classe base abstrata `ServiceHttp` — cliente HTTP seguro com Result pattern, proteção contra SSRF/CRLF/path traversal, timeout, `ExceptionHttp` |
-| **GraphQL Client** | Classe base abstrata `ServiceGraphQL` — cliente GraphQL seguro com Result pattern, bloqueio de introspection, proteção contra prototype pollution, detecção de UNAUTHENTICATED, `ExceptionGraphQL` |
-| **WebSocket Client** | Classe base abstrata `ServiceWebSocket` — cliente WebSocket com connect/disconnect/send/subscribe, reconnect com jitter e delay cap, proteção contra DNS rebinding, `ExceptionWebSocket` |
-| **Tools** | TypeGuard, ToolObjectTransform (flatten/unflatten), ToolCliParser, ToolFileDiscovery, ToolGit, ToolNetworkSecurity |
-| **Linter** | `npx tyforge-lint` — 10 regras com `--init` / `--fix` / `--format json` para CI |
-| **Config** | `tyforge.config.json` — níveis de validação global (`full`, `type`, `none`) e configurações do linter |
+| **HTTP Client** | `@tyforge/http` — classe base abstrata `ServiceHttp` — cliente HTTP seguro com Result pattern, proteção contra SSRF/CRLF/path traversal, timeout, `ExceptionHttp` |
+| **GraphQL Client** | `@tyforge/graphql` — classe base abstrata `ServiceGraphQL` — cliente GraphQL seguro com Result pattern, bloqueio de introspection, proteção contra prototype pollution, detecção de UNAUTHENTICATED, `ExceptionGraphQL` |
+| **WebSocket Client** | `@tyforge/websocket` — classe base abstrata `ServiceWebSocket` — cliente WebSocket com connect/disconnect/send/subscribe/unsubscribe, reconnect com jitter e delay cap, proteção contra SSRF, `ExceptionWebSocket` |
+| **Tools** | TypeGuard, ToolObjectTransform (flatten/unflatten), ToolParse, ToolFormattingDateISO8601, ToolHeaderSecurity, ToolCliParser (`tyforge/tools`), ToolNetworkSecurity (`tyforge/tools/network-security`) |
+| **Linter** | `@tyforge/guard`, `npx tyforge-guard` — regras de convenção e arquitetura com `--init` / `--fix` / `--format json` para CI |
+| **Config** | `tyforge.config.json` — níveis de validação (`full`, `type`, `none`), pinagem de dependências, branch de release e configurações do linter. Os TypeFields não leem o arquivo: use `TypeField.configure()` |
 
 ### Type Fields por Categoria
 
 | Categoria | Campos |
 |-----------|--------|
-| **Strings** | FString, FText, FDescription, FMapKey, FFullName, FBusinessName, FEmail |
+| **Strings** | FString, FText, FDescription, FMapKey, FFullName, FBusinessName, FEmail, FPhoneNumber |
 | **Numéricos** | FInt, FFloat |
 | **Paginação** | FPageNumber, FPageSize, FSortOrder |
 | **Moeda** | FMoney (centavos inteiros), FCurrency (conveniência decimal) — aritmética, comparações, `fromDecimal()` |
 | **Datas** | FDate, FDateISODate, FDateTimeISOZ, FDateTimeISOZMillis, FDateISOCompact, FDateTimeISOCompact, FDateTimeISOFullCompact |
-| **Identificadores** | FId, FIdReq, FTransactionId, FDeviceId, FCorrelationId, FReconciliationId, FIdempotencyKey, FCertificateThumbprint |
+| **Identificadores** | FId, FIdReq, FIdSeq, FIdentifier, FTransactionId, FDeviceId, FCorrelationId, FReconciliationId, FIdempotencyKey, FCertificateThumbprint |
 | **Documentos** | FDocumentCpf, FDocumentCnpj, FDocumentCpfOrCnpj, FDocumentRg, FDocumentId, FDocumentType, FDocumentStateRegistration, FDocumentMunicipalRegistration |
-| **Bancário** | FBankCode, FBankBranch, FBankAccountNumber, FBankNsu, FBankE2eId, FEmvQrCodePayload |
+| **Bancário** | FBankCode, FBankBranch, FBankAccountNumber, FBankAccountType, FBankNsu, FBankE2eId, FBoletoBarcode, FEmvQrCodePayload |
 | **PIX** | FPixKey, FPixKeyType |
-| **Segurança** | FApiKey, FBearer, FPassword, FSignature, FPublicKeyPem, FTotpCode, FTotpSecret, FHashAlgorithm |
+| **Segurança** | FApiKey, FBearer, FPassword, FTransactionPassword, FSignature, FPublicKeyPem, FTotpCode, FTotpSecret, FHashAlgorithm |
 | **HTTP** | FHttpMethod, FHttpFormat, FHttpStatus |
 | **GraphQL** | FGraphQLDocument, FGraphQLOperationName, FFetchPolicy |
 | **URL** | FUrlOrigin, FUrlFull, FUrlPath, FUrlDns, FUrlQuery |
 | **Enums** | FAppStatus, FBoolInt, FPersonType, FGender, FMaritalStatus, FTransactionStatus, FStateCode |
-| **Outros** | FBoolean, FJson, FTraceId |
+| **Outros** | FBoolean, FJson, FTraceId, FZipCode |
 
 ### Subpath Exports
 
@@ -390,8 +398,17 @@ import { FString, FEmail } from "tyforge/type-fields";
 import { ExceptionValidation } from "tyforge/exceptions";
 import { SchemaBuilder } from "tyforge/schema";
 import { TypeGuard } from "tyforge/tools";
-import { ServiceHttp, ExceptionHttp } from "tyforge/http";
-import { ServiceGraphQL, ExceptionGraphQL } from "tyforge/graphql";
+import { ToolNetworkSecurity } from "tyforge/tools/network-security"; // Node.js
+import { loadTyForgeConfig } from "tyforge/config"; // Node.js
+import { ServiceBase } from "tyforge/infrastructure/service-base";
+```
+
+Os clientes HTTP, GraphQL e WebSocket são pacotes separados:
+
+```typescript
+import { ServiceHttp, ExceptionHttp } from "@tyforge/http";
+import { ServiceGraphQL, ExceptionGraphQL } from "@tyforge/graphql";
+import { ServiceWebSocket, ExceptionWebSocket } from "@tyforge/websocket";
 ```
 
 ## Documentação

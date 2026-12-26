@@ -34,51 +34,93 @@ O fluxo funciona assim:
 
 ## Interfaces principais
 
-### ValueObjectStatic
+As interfaces desta seção ficam em `packages/tyforge/src/schema/schema-types.ts`. O pacote `tyforge` exporta `ISchema`, `IFieldConfig`, `SchemaEntry`, `InferJson` e `InferProps`.
 
-Interface que representa um TypeField com método estático `create`. É a base para a inferência de tipos primitivos e instâncias.
+### IValueObjectStatic
+
+Interface que representa um TypeField com método estático `create`. É a base para a inferência de tipos primitivos e instâncias. O genérico em `create` permite aceitar `unknown` quando informado explicitamente.
 
 ```typescript
-interface ValueObjectStatic<TPrimitive, TInstance extends TypeField<TPrimitive>> {
-  create(value: TPrimitive, fieldPath?: string): Result<TInstance, Exceptions>;
+interface IValueObjectStatic<TPrimitive, TInstance extends TypeField<TPrimitive>> {
+  create<T = TPrimitive>(value: T, fieldPath?: string): Result<TInstance, Exceptions>;
 }
 ```
 
-### EntityStatic
+### IEntityStatic
 
 Interface análoga para entidades que implementam o método `create`.
 
 ```typescript
-interface EntityStatic<TInstance extends Entity<IEntityPropsBase, unknown>> {
+interface IEntityStatic<TInstance extends Entity<IEntityProps, unknown>> {
   create(value: unknown, fieldPath?: string): Result<TInstance, Exceptions>;
 }
 ```
 
-### ISchemaFieldConfig
+### ICreatableStatic
 
-Configuração de um campo individual no schema. Define o tipo, obrigatoriedade, suporte a arrays, exposição e metadados.
+Interface genérica para qualquer classe com `create` estático e `assign` opcional, como um ValueObject composto.
 
 ```typescript
-interface ISchemaFieldConfig {
-  type:
-    | ValueObjectStatic<unknown, TypeField<unknown>>
-    | EntityStatic<Entity<IEntityPropsBase, unknown>>
-    | ISchema;
-  required?: boolean;   // default: true
-  isArray?: boolean;    // default: false
-  expose?: "public" | "private" | "redacted";
-  label?: string;
-  description?: string;
+interface ICreatableStatic<TInstance = unknown> {
+  create(value: unknown, fieldPath?: string): Result<TInstance, Exceptions>;
+  assign?(value: unknown, fieldPath?: string): Result<TInstance, Exceptions>;
 }
 ```
 
+### IFieldConfig
+
+Configuração de um campo individual no schema. Define o tipo, obrigatoriedade, suporte a arrays e mapas, exposição, níveis de validação e metadados.
+
+```typescript
+interface IFieldConfigBase {
+  type:
+    | IValueObjectStatic<unknown, TypeField<unknown>>
+    | IEntityStatic<Entity<IEntityProps, unknown>>
+    | ICreatableStatic
+    | ISchema;
+  required?: boolean;   // default: true
+  expose?: TExposeLevel;
+  label?: string;
+  description?: string;
+  validate?: {
+    create?: TValidationLevel;
+    assign?: TValidationLevel;
+  };
+}
+
+interface IFieldConfigSingle extends IFieldConfigBase {
+  isArray?: false;
+  isMap?: never;
+  keyType?: never;
+}
+
+interface IFieldConfigArray extends IFieldConfigBase {
+  isArray: true;
+  isMap?: never;
+  keyType?: never;
+}
+
+interface IFieldConfigMap extends IFieldConfigBase {
+  isMap: true;
+  keyType?: IValueObjectStatic<unknown, TypeField<unknown>>;
+  isArray?: never;
+}
+
+type IFieldConfig = IFieldConfigSingle | IFieldConfigArray | IFieldConfigMap;
+```
+
+`isArray` e `isMap` são mutuamente exclusivos, e `keyType` só existe junto com `isMap: true`.
+
 | Propriedade | Tipo | Descrição |
 |-------------|------|-----------|
-| `type` | `ValueObjectStatic \| EntityStatic \| ISchema` | O TypeField, Entity ou objeto inline que valida o campo |
+| `type` | `IValueObjectStatic \| IEntityStatic \| ICreatableStatic \| ISchema` | O TypeField, Entity, classe com `create` ou objeto inline que valida o campo |
 | `required` | `boolean?` | Se `false`, o campo é opcional no JSON de entrada. Padrão: `true` |
-| `isArray` | `boolean?` | Se `true`, o valor esperado é um array de itens do `type` |
-| `expose` | `string?` | Controle de visibilidade: `"public"`, `"private"` ou `"redacted"` |
-| `label` | `string?` | Rótulo legível para o campo (útil em mensagens de erro e UI) |
+| `isArray` | `boolean?` | Se `true`, o valor esperado é um array de itens do `type`. Padrão: `false` |
+| `isMap` | `boolean?` | Se `true`, o valor esperado é um objeto com chaves livres e valores do `type` |
+| `keyType` | `IValueObjectStatic?` | TypeField que valida cada chave do mapa. Padrão: `FMapKey` |
+| `expose` | `TExposeLevel?` | Controle de visibilidade: `"public"`, `"private"` ou `"redacted"`. Padrão: `"public"` |
+| `validate` | `object?` | Nível de validação do campo em `create` e em `assign`: `"full"`, `"type"` ou `"none"`. Sem ele, valem os níveis do `TypeField` |
+| `label` | `string?` | Rótulo legível para o campo. É só metadado: a validação não o usa |
 | `description` | `string?` | Descrição detalhada do campo |
 
 ### ISchema
@@ -87,9 +129,13 @@ Representa um objeto aninhado dentro do schema, permitindo composição de estru
 
 ```typescript
 interface ISchema {
-  [key: string]: ISchemaFieldConfig | ISchema;
+  [key: string]: SchemaEntry;
 }
+
+type SchemaEntry = IFieldConfig | ISchema | [IFieldConfig];
 ```
+
+A forma `[config]` é aceita na execução como atalho para `isArray: true`, mas a inferência não a cobre: o campo vira `never` em `InferJson` e `InferProps`. Para ter os tipos, use `isArray: true`.
 
 ## Inferência de tipos
 
@@ -97,53 +143,61 @@ interface ISchema {
 
 Extrai o tipo primitivo (para JSON) a partir do `type` do campo:
 
-- Se for um `ValueObjectStatic<TP, ...>`, extrai `TP` (ex.: `FString` -> `string`, `FInt` -> `number`).
-- Se for um `EntityStatic`, retorna `unknown` (o caller deve especializar).
+- Se for um `IValueObjectStatic<TP, ...>`, extrai `TP` (ex.: `FString` -> `string`, `FInt` -> `string | number`). Nos tipos que não são string, o `string` aparece porque o `toJSON()` do TypeField retorna `TPrimitive | string`. Em runtime a validação continua a mesma: `FInt.create("5")` falha.
+- Se for um `IEntityStatic`, extrai o tipo JSON da Entity.
+- Se for um `ICreatableStatic`, usa o retorno do `toJSON()` da instância; sem `toJSON()`, retorna `unknown`.
 - Se for um `ISchema`, aplica recursão via `InferJson`.
 
 ```typescript
 type InferPrimitive<T> =
-  T extends ValueObjectStatic<infer TP, TypeField<infer TP>>
+  T extends IValueObjectStatic<infer TP, TypeField<infer TP>>
     ? TP
-    : T extends EntityStatic<Entity<IEntityPropsBase, unknown>>
-      ? unknown
-      : T extends ISchema
-        ? InferJson<T>
-        : never;
+    : T extends IEntityStatic<Entity<IEntityProps, infer TJson>>
+      ? TJson
+      : T extends ICreatableStatic<infer TI>
+        ? TI extends { toJSON(): infer TJ }
+          ? TJ
+          : unknown
+        : T extends ISchema
+          ? InferJson<T>
+          : never;
 ```
 
 ### InferInstance
 
 Extrai o tipo da instância (para props) a partir do `type` do campo:
 
-- Se for um `ValueObjectStatic<..., TI>`, extrai `TI` (ex.: `FString` -> instância de `FString`).
-- Se for um `EntityStatic<TE>`, extrai `TE` (a instância da Entity).
+- Se for um `IValueObjectStatic<..., TI>`, extrai `TI` (ex.: `FString` -> instância de `FString`).
+- Se for um `IEntityStatic<TE>`, extrai `TE` (a instância da Entity).
+- Se for um `ICreatableStatic<TI>`, extrai `TI`.
 - Se for um `ISchema`, aplica recursão via `InferProps`.
 
 ```typescript
 type InferInstance<T> =
-  T extends ValueObjectStatic<unknown, infer TI>
+  T extends IValueObjectStatic<unknown, infer TI>
     ? TI
-    : T extends EntityStatic<infer TE>
+    : T extends IEntityStatic<infer TE>
       ? TE
-      : T extends ISchema
-        ? InferProps<T>
-        : never;
+      : T extends ICreatableStatic<infer TI>
+        ? TI
+        : T extends ISchema
+          ? InferProps<T>
+          : never;
 ```
 
 ### InferJson
 
-Mapeia o schema inteiro para o tipo de JSON de entrada. Campos com `required: false` se tornam opcionais (`?`). Campos com `isArray: true` se tornam arrays.
+Mapeia o schema inteiro para o tipo de JSON de entrada. Campos com `required: false` se tornam opcionais (`?`). Campos com `isArray: true` se tornam arrays, e campos com `isMap: true` se tornam `Record<string, ...>`.
 
 ```typescript
 type InferJson<TSchema extends ISchema> = {
   // campos opcionais (required: false)
   [K in keyof TSchema as TSchema[K] extends { required: false }
-    ? K : never]?: /* InferPrimitive ou InferPrimitive[] */;
+    ? K : never]?: /* InferPrimitive, InferPrimitive[] ou Record<string, InferPrimitive> */;
 } & {
   // campos obrigatórios
   [K in keyof TSchema as TSchema[K] extends { required: false }
-    ? never : K]: /* InferPrimitive ou InferPrimitive[] */;
+    ? never : K]: /* InferPrimitive, InferPrimitive[] ou Record<string, InferPrimitive> */;
 };
 ```
 
@@ -155,11 +209,11 @@ Análogo ao `InferJson`, porém mapeia para instâncias de TypeField em vez de p
 type InferProps<TSchema extends ISchema> = {
   // campos opcionais
   [K in keyof TSchema as TSchema[K] extends { required: false }
-    ? K : never]?: /* InferInstance ou InferInstance[] */;
+    ? K : never]?: /* InferInstance, InferInstance[] ou Record<string, InferInstance> */;
 } & {
   // campos obrigatórios
   [K in keyof TSchema as TSchema[K] extends { required: false }
-    ? never : K]: /* InferInstance ou InferInstance[] */;
+    ? never : K]: /* InferInstance, InferInstance[] ou Record<string, InferInstance> */;
 };
 ```
 
@@ -181,7 +235,7 @@ const schema = {
 // 2. Tipos inferidos automaticamente:
 //
 // InferJson<typeof schema>
-// => { name: string; email: string; age?: number }
+// => { name: string; email: string; age?: string | number }
 //
 // InferProps<typeof schema>
 // => { name: FString; email: FEmail; age?: FInt }

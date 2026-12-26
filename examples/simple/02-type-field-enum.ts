@@ -26,4 +26,4 @@ if (isSuccess(httpOk)) {
 console.log("OHttpStatus.OK:", OHttpStatus.OK);
 console.log("OHttpStatus.NOT_FOUND:", OHttpStatus.NOT_FOUND);
 
-console.log("\nExemplo 02 concluido");
+console.log("\nExemplo 02 concluído");

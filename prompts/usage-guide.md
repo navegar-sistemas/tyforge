@@ -2,7 +2,7 @@
 
 > Cole este arquivo como contexto/system prompt para qualquer IA (Claude, GPT, Gemini)
 > que vá escrever código TypeScript consumindo o **TyForge**. Ele descreve apenas
-> comportamento real da API pública (v0.4.0). Não invente métodos fora deste guia —
+> comportamento real da API pública (v0.4.1). Não invente métodos fora deste guia —
 > se algo não estiver aqui, consulte o barrel correspondente ou pergunte.
 
 Você é um engenheiro que escreve código consumindo o TyForge. Siga estes padrões à risca.
@@ -74,7 +74,8 @@ if (isFailure(r)) {
 const email = r.value;                        // FEmail
 ```
 
-Combinadores disponíveis: `map`, `flatMap`, `fold`, `match`, `all`, `toPromise`.
+Combinadores disponíveis: `map`, `flatMap`, `fold`, `match`, `getOrElse`, `orElse`, `all`,
+`allSettled`, `toPromise` — são funções (`map(r, fn)`), não métodos do Result.
 Singletons frozen zero-alloc: `OK_TRUE`, `OK_FALSE`.
 
 ## TypeFields
@@ -86,24 +87,25 @@ F.create<T = TPrimitive>(raw, fieldPath?)        // Result<F, Exceptions>
 F.createOrThrow(value, fieldPath?)               // F (lança em erro)
 F.assign<T = TPrimitive>(value, fieldPath?)      // Result<F, Exceptions> (hidratação)
 instance.getValue()                              // primitivo
-instance.formatted()                             // string formatada (locale-aware)
+instance.formatted(target?)                      // string formatada (locale-aware)
 instance.toJSON()                                // primitivo para serialização
-FId.generate()                                   // F (só FId — gera UUID v7)
+FId.generate()                                   // F (UUID v7; também há generate() em FCorrelationId, FTraceId, FTransactionId, FDeviceId e FApiKey — esta, v4)
 ```
 
 Lista real por categoria (consulte `tyforge/type-fields` para assinaturas):
 
-- **Primitivos:** `FString`, `FText`, `FInt`, `FFloat`, `FBoolean`, `FBoolInt`, `FJson`, `FDescription`, `FMapKey`
+- **Primitivos:** `FString`, `FText`, `FInt`, `FFloat`, `FBoolean`, `FBoolInt` (`OBoolInt`), `FJson`, `FDescription`, `FMapKey`
 - **Identidade/web:** `FEmail`, `FId`, `FIdSeq`, `FIdReq`, `FUrlFull`, `FUrlOrigin`, `FUrlDns`, `FUrlPath`, `FUrlQuery`
 - **Pessoa:** `FFullName`, `FBusinessName`, `FGender` (`OGender`), `FMaritalStatus` (`OMaritalStatus`), `FPersonType` (`OPersonType`)
 - **Documento (BR):** `FDocumentCpf`, `FDocumentCnpj`, `FDocumentCpfOrCnpj`, `FDocumentRg`, `FDocumentId`, `FDocumentType` (`ODocumentType`), `FDocumentStateRegistration`, `FDocumentMunicipalRegistration`
-- **Bancário/pagamentos:** `FMoney`, `FCurrency`, `FBankCode`, `FBankBranch`, `FBankAccountNumber`, `FBankAccountType` (`OBankAccountType`), `FBankNsu`, `FBoletoBarcode`, `FPixKey`, `FPixKeyType` (`OPixKeyType`), `FEmvQrCodePayload`, `FReconciliationId`, `FTransactionStatus` (`OTransactionStatus`)
-- **Locale-aware:** `FPhoneNumber`, `FZipCode`, `FStateCode` (validam por `localeRegion`)
+- **Bancário/pagamentos:** `FMoney`, `FCurrency`, `FBankCode`, `FBankBranch`, `FBankAccountNumber`, `FBankAccountType` (`OBankAccountType`), `FBankNsu`, `FBankE2eId`, `FBoletoBarcode`, `FPixKey`, `FPixKeyType` (`OPixKeyType`), `FEmvQrCodePayload`, `FReconciliationId`, `FTransactionStatus` (`OTransactionStatus`)
+- **Locale-aware:** `FPhoneNumber`, `FZipCode`, `FStateCode` (validam por `localeRegion`, assim como `FBankCode`, `FBankBranch`, `FBankAccountNumber` e `FDocumentId`)
 - **Datas (ISO):** `FDateISODate`, `FDateISOCompact`, `FDateTimeISOZ`, `FDateTimeISOZMillis`, `FDateTimeISOCompact`, `FDateTimeISOFullCompact`
 - **Segurança:** `FPassword`, `FTransactionPassword`, `FBearer`, `FApiKey`, `FSignature`, `FPublicKeyPem`, `FCertificateThumbprint`, `FHashAlgorithm` (`OHashAlgorithm`), `FTotpCode`, `FTotpSecret`
 - **Tracking:** `FCorrelationId`, `FTraceId`, `FTransactionId`, `FDeviceId`, `FIdempotencyKey`
 - **HTTP/paginação:** `FHttpMethod` (`OHttpMethod`), `FHttpStatus`, `FHttpFormat` (`OHttpFormat`), `FFetchPolicy` (`OFetchPolicy`), `FPageNumber`, `FPageSize`, `FSortOrder` (`OSortOrder`)
 - **App/GraphQL:** `FAppStatus` (`OAppStatus`), `FGraphQLDocument`, `FGraphQLOperationName`
+- **Bases abstratas (só para estender):** `TypeField`, `FDate`, `FIdentifier`
 
 > Os campos com prefixo `Bank` são técnicos do sistema financeiro (ISPB, agência,
 > conta) — podem ser usados livremente como campos/propriedades.
@@ -138,7 +140,15 @@ type TUserProps = InferProps<typeof userSchema>;   // { name: FString, ... }
 type TUserJson  = InferJson<typeof userSchema>;     // { name: string, ... }
 
 const validator = SchemaBuilder.compile(userSchema);
-const r = validator.create({ name: "Maria", email: "maria@x.com", tags: ["a"] });
+const r = validator.create({
+  name: "Maria",
+  email: "maria@x.com",
+  tags: ["a"],
+  meta: { origem: "site" },
+  score: { "maria@x.com": 10 },
+  address: { street: "Rua A" },
+  password: "segredo",
+});
 // r: Result<TUserProps, Exceptions>
 ```
 
@@ -212,7 +222,7 @@ class Address extends ValueObject<TAddressProps, TAddressJson> implements TAddre
 
 Entity e `Aggregate<TProps, TJson>` seguem o mesmo formato. Aggregate adiciona
 domain events: `getDomainEvents()`, `clearDomainEvents()`; cada event tem
-`.eventName` e `.payload`. Métodos úteis herdados: `toJSON()`, `serialize()`, `equals()`.
+`.eventName` (`FString`) e `.payload`. Métodos úteis herdados: `toJSON()`, `serialize()`, `equals()`.
 
 ### Domain Event
 
@@ -240,7 +250,7 @@ class RegisterUser extends UseCase<DtoCreateUser, User> {
   protected readonly _classInfo = { name: "RegisterUser", version: "1.0.0", description: "Registra usuário" };
 
   async execute(dto: DtoCreateUser): Promise<User> {
-    const r = User.create({ name: dto.body.name.getValue(), email: dto.body.email.getValue() });
+    const r = User.create({ name: dto.body.name, email: dto.body.email });
     if (isFailure(r)) throw r.error;
     const user = r.value;
     // persistir, despachar eventos…
@@ -252,7 +262,7 @@ class RegisterUser extends UseCase<DtoCreateUser, User> {
 **DTO** valida os primitivos da request e expõe `.body.<campo>` como TypeFields:
 
 ```ts
-const dto = DtoCreateUser.create({ body: { name: "Maria", email: "maria@x.com" } });
+const dto = DtoCreateUser.create({ name: "Maria", email: "maria@x.com" });
 if (isSuccess(dto)) useCase.execute(dto.value);   // dto.value.body.name é FString
 ```
 
@@ -260,8 +270,8 @@ if (isSuccess(dto)) useCase.execute(dto.value);   // dto.value.body.name é FStr
 `toPersistenceMany`, `toDomainPaginated` — todos retornam `Result`.
 
 **Repository** (`extends RepositoryCrud<T>`): `findAll(params?: IPaginationParams)` →
-`Paginated<T>`, `findById`, `create`, `update`, `delete`, `count`, …
-(retornam `ResultPromise`).
+`Paginated<T>`, `findById`, `create`, `update`, `delete`, `count`, `exists`, …
+(todos abstratos; retornam `ResultPromise`). `FPageSize` aceita de 1 a 100.
 
 ## Exceptions
 

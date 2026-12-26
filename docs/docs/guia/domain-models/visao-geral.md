@@ -15,33 +15,51 @@ O TyForge fornece blocos de construção para Domain-Driven Design (DDD) com sup
 graph TD
   Class["Class<br/><i>_classInfo: name, version, description</i>"]
   CDM["ClassDomainModels&lt;TProps, TPropsJson&gt;<br/><i>toJSON(), serialize(), toPrimitives(), deepUnwrap()</i>"]
-  Entity["Entity&lt;TProps, TPropsJson&gt;<br/><i>id?: FId, equals por identidade</i>"]
+  Entity["Entity&lt;TProps, TPropsJson&gt;<br/><i>id?: TEntityId, equals por identidade</i>"]
   VO["ValueObject&lt;TProps, TPropsJson&gt;<br/><i>equals por estrutura (JSON.stringify)</i>"]
   Aggregate["Aggregate&lt;TProps, TPropsJson&gt;<br/><i>domain events</i>"]
-  Dto["Dto&lt;TProps, TPropsJson&gt;<br/><i>status?, body?, headers?, query?, params?</i>"]
+  Dto["Dto&lt;TProps, TPropsJson&gt;<br/><i>transporte de dados genérico</i>"]
+  DtoReq["DtoReq&lt;TProps, TPropsJson&gt;<br/><i>body?, headers?, query?, params?</i>"]
+  DtoRes["DtoRes&lt;TProps, TPropsJson&gt;<br/><i>status, body?, headers?, query?, params?</i>"]
+  DomainEvent["DomainEvent&lt;TPayload&gt;<br/><i>eventName, payload, queueName</i>"]
 
   Class --> CDM
   CDM --> Entity
   CDM --> VO
   Entity --> Aggregate
   VO --> Dto
+  VO --> DtoReq
+  VO --> DtoRes
+  CDM --> DomainEvent
 `} />
 
 ## Classe base: `Class`
 
-Toda hierarquia parte de `Class`, que exige que cada subclasse defina seus metadados:
+Toda hierarquia parte de `Class`, que exige que cada subclasse defina sua identificação (`_classInfo`) e guarda os metadados da instância. Ela é interna: o pacote não a exporta, e o código da aplicação estende `Entity`, `ValueObject`, `UseCase` e as demais classes base.
 
 ```typescript
 abstract class Class {
   protected abstract readonly _classInfo: TClassInfo;
 
+  protected readonly _metadata: TClassMetadata;
+
   public getClassInfo(): TClassInfo;
+  public getMetadata(): Readonly<TClassMetadata>;
+
+  protected incrementRevision(): void; // para optimistic locking
+  protected touch(): void;             // atualiza updatedAt
 }
 
 type TClassInfo = {
   name: string;
   version: string;
   description: string;
+};
+
+type TClassMetadata = {
+  revision: number; // começa em 0
+  createdAt: Date;
+  updatedAt: Date;
 };
 ```
 
@@ -51,7 +69,7 @@ Classe intermediária que adiciona os métodos de serialização:
 
 ### `toJSON()` e `serialize(exposeLevel, config?)`
 
-Os dois convertem todas as propriedades da instância para seus valores primitivos. TypeFields são automaticamente desembrulhados via `getValue()`, e domain models aninhados são convertidos recursivamente.
+Os dois convertem todas as propriedades da instância para seus valores primitivos. TypeFields são automaticamente desembrulhados via `getValue()`, e domain models aninhados são convertidos recursivamente. Propriedades cujo nome começa com `_` ficam de fora.
 
 - `toJSON()` — sempre público, sem parâmetros. É o que o `JSON.stringify()` chama
 - `serialize(exposeLevel, config?)` — quem chama escolhe o nível
@@ -98,11 +116,11 @@ O mesmo objeto pode aparecer em mais de um campo: ele é serializado em todos. S
 
 ## Exposição e redação de campos
 
-A serialização suporta controle de visibilidade por campo via a propriedade `expose` do schema. Isso permite omitir ou redactar campos sensíveis na serialização, sem necessidade de lógica manual.
+A serialização suporta controle de visibilidade por campo via a propriedade `expose` do schema. Isso permite redactar campos sensíveis na serialização, sem necessidade de lógica manual.
 
 ### Configuração no schema
 
-Cada campo do schema aceita a propriedade `expose` com tres niveis:
+Cada campo do schema aceita a propriedade `expose` com três níveis:
 
 ```typescript
 import { FString, FEmail } from "tyforge";
@@ -123,7 +141,7 @@ const userSchema = {
 | `"private"` | 2 | Visível apenas quando solicitado explicitamente |
 | `"redacted"` | 3 | Substituído por `"[REDACTED]"` na maioria dos contextos |
 
-A hierarquia segue a ordem: `public` < `private` < `redacted`. Um campo só é incluído no JSON se seu nível de visibilidade for **menor ou igual** ao nível solicitado.
+A hierarquia segue a ordem: `public` < `private` < `redacted`. O valor de um campo só aparece no JSON se seu nível de visibilidade for **menor ou igual** ao nível solicitado; caso contrário, sai como `"[REDACTED]"`.
 
 ### Uso do `serialize` com exposeLevel
 
@@ -157,6 +175,7 @@ Para que a redação funcione, o domain model deve definir o campo protegido `_s
 
 ```typescript
 class User extends Aggregate<TUserProps, TUserJson> {
+  protected readonly _classInfo = { name: "User", version: "1.0.0", description: "Usuário" };
   protected readonly _schema = userSchema;
   // ...
 }

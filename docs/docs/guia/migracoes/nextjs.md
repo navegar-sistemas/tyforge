@@ -46,6 +46,7 @@ src/
 │       │   ├── user.aggregate.ts
 │       │   ├── user.schema.ts
 │       │   ├── user.types.ts
+│       │   ├── repository-user.interface.ts
 │       │   └── events/
 │       │       └── event-user-registered.ts
 │       │
@@ -68,6 +69,7 @@ src/
 │       └── validate-request.ts
 │
 └── config/
+    ├── prisma.ts                 # Instância do PrismaClient
     └── tyforge.setup.ts          # Configuração opcional do TyForge
 ```
 
@@ -144,13 +146,15 @@ import type { userSchema } from "./user.schema";
 
 export type TUserProps = InferProps<typeof userSchema>;
 export type TUserJson = InferJson<typeof userSchema>;
+export type TUserCreateInput = Pick<TUserProps, "name" | "email" | "age">;
 ```
 
 **Por que assim:**
 - O schema define validação E tipos ao mesmo tempo
 - `InferProps` gera o tipo com TypeFields (FString, FEmail, etc.)
 - `InferJson` gera o tipo primitivo (string, number, etc.) — usado para persistência
-- `expose: "private"` esconde o email em respostas públicas
+- `expose: "private"` troca o email por `"[REDACTED]"` em respostas públicas
+- `TUserCreateInput` reúne os TypeFields que o `create()` recebe, já validados pelo DTO
 - Nenhum tipo manual — se o schema muda, os tipos mudam junto
 
 ---
@@ -162,13 +166,14 @@ O Aggregate encapsula as regras de negócio. Nenhuma regra fica no controller ou
 ```typescript
 // src/modules/user/domain/user.aggregate.ts
 import {
-  Aggregate, FId, OAppStatus,
+  Aggregate, FId, FAppStatus, OAppStatus,
   ok, err, isFailure,
   ExceptionBusiness,
+  type FString, type FEmail, type FInt,
   type Result, type Exceptions,
 } from "tyforge";
 import { userSchema, userValidator } from "./user.schema";
-import type { TUserProps, TUserJson } from "./user.types";
+import type { TUserProps, TUserJson, TUserCreateInput } from "./user.types";
 import { EventUserRegistered } from "./events/event-user-registered";
 
 export class User extends Aggregate<TUserProps, TUserJson> implements TUserProps {
@@ -182,7 +187,7 @@ export class User extends Aggregate<TUserProps, TUserJson> implements TUserProps
   protected readonly _schema = userSchema;
 
   private constructor(props: TUserProps) {
-    super(props);
+    super();
     this.id = props.id;
     this.name = props.name;
     this.email = props.email;
@@ -190,25 +195,25 @@ export class User extends Aggregate<TUserProps, TUserJson> implements TUserProps
     this.status = props.status;
   }
 
-  static create(data: TUserJson): Result<User, Exceptions> {
-    const result = userValidator.create(data);
-    if (isFailure(result)) return result;
-
+  static create(data: TUserCreateInput): Result<User, Exceptions> {
     // Regras de negócio
-    if (result.value.age.getValue() < 18) {
+    if (data.age.getValue() < 18) {
       return err(ExceptionBusiness.invalidBusinessRule("User must be at least 18 years old"));
     }
 
+    const id = FId.generate();
     const user = new User({
-      id: FId.generate(),
-      ...result.value,
+      id,
+      name: data.name,
+      email: data.email,
+      age: data.age,
       status: FAppStatus.createOrThrow(OAppStatus.ACTIVE),
     });
 
     user.addDomainEvent(
       EventUserRegistered.create({
-        userId: user.id!.getValue(),
-        email: user.email.getValue(),
+        userId: id.getValue(),
+        email: data.email.getValue(),
       })
     );
 
@@ -239,10 +244,10 @@ export class User extends Aggregate<TUserProps, TUserJson> implements TUserProps
 // src/modules/user/domain/events/event-user-registered.ts
 import { DomainEvent, FString } from "tyforge";
 
-interface TEventUserRegisteredPayload {
+type TEventUserRegisteredPayload = {
   userId: string;
   email: string;
-}
+};
 
 export class EventUserRegistered extends DomainEvent<TEventUserRegisteredPayload> {
   protected readonly _classInfo = { name: "EventUserRegistered", version: "1.0.0", description: "User registered event" };
@@ -294,14 +299,14 @@ export class DtoReqCreateUser extends Dto<TDtoCreateUserProps, TDtoCreateUserJso
   protected readonly _classInfo = { name: "DtoReqCreateUser", version: "1.0.0", description: "Create user request" };
 
   private constructor(props: TDtoCreateUserProps) {
-    super(props);
+    super();
     this.name = props.name;
     this.email = props.email;
     this.age = props.age;
   }
 
   static create(body: unknown): Result<DtoReqCreateUser, Exceptions> {
-    const result = createUserValidator.createUnknown(body);
+    const result = createUserValidator.create(body);
     if (isFailure(result)) return result;
     return ok(new DtoReqCreateUser(result.value));
   }
@@ -310,7 +315,7 @@ export class DtoReqCreateUser extends Dto<TDtoCreateUserProps, TDtoCreateUserJso
 
 **Por que assim:**
 - `create(body: unknown)` — o controller passa `req.body` sem tipar
-- `SchemaBuilder.compile().createUnknown()` aceita `unknown` e valida tudo
+- O `create()` do validador compilado aceita `unknown` e valida tudo
 - Se a validação falha, retorna `Result` com erro descritivo — nunca throw
 - O DTO não contém lógica de negócio — só valida formato
 - Prefixo `DtoReq` para DTOs de request
@@ -322,7 +327,7 @@ export class DtoReqCreateUser extends Dto<TDtoCreateUserProps, TDtoCreateUserJso
 ```typescript
 // src/modules/user/application/dtos/dto-res-user-profile.ts
 import {
-  Dto, FId, FString, FEmail, FInt, FBoolean, FAppStatus,
+  Dto, FId, FString, FEmail, FInt, FAppStatus,
   SchemaBuilder, ok, isFailure,
   type ISchema, type InferProps, type InferJson,
   type Result, type Exceptions,
@@ -353,7 +358,7 @@ export class DtoResUserProfile extends Dto<TDtoResUserProfileProps, TDtoResUserP
   protected readonly _schema = userProfileSchema;
 
   private constructor(props: TDtoResUserProfileProps) {
-    super(props);
+    super();
     this.id = props.id;
     this.name = props.name;
     this.email = props.email;
@@ -361,24 +366,37 @@ export class DtoResUserProfile extends Dto<TDtoResUserProfileProps, TDtoResUserP
     this.status = props.status;
   }
 
-  static fromDomain(user: User): Result<DtoResUserProfile, Exceptions> {
-    const json = user.serialize("redacted");
-    const result = userProfileValidator.create(json);
+  static create<T = TDtoResUserProfileJson>(data: T): Result<DtoResUserProfile, Exceptions> {
+    const result = userProfileValidator.create(data);
     if (isFailure(result)) return result;
     return ok(new DtoResUserProfile(result.value));
+  }
+
+  static fromDomain(user: User): Result<DtoResUserProfile, Exceptions> {
+    return DtoResUserProfile.create(user.serialize("redacted"));
   }
 }
 ```
 
 **Por que assim:**
 - `fromDomain(user)` converte Aggregate → DTO de resposta
-- `_schema = userProfileSchema` habilita redação: `toJSON()` esconde `email`
-- O controller decide qual nível de expose usar
+- `_schema = userProfileSchema` habilita redação: `toJSON()` devolve `"[REDACTED]"` no `email`
+- O controller decide qual nível de expose usar: `toJSON()` é sempre público; para outro nível, use `serialize(level)`
 - Prefixo `DtoRes` para DTOs de response
 
 ---
 
 ### 6. Use Case (Application)
+
+O use case depende de uma interface de repository definida no domain, com só os métodos usados pelo módulo:
+
+```typescript
+// src/modules/user/domain/repository-user.interface.ts
+import type { RepositoryCrud } from "tyforge";
+import type { User } from "./user.aggregate";
+
+export type IRepositoryUser = Pick<RepositoryCrud<User>, "findById" | "create">;
+```
 
 ```typescript
 // src/modules/user/application/use-cases/register-user.use-case.ts
@@ -400,9 +418,9 @@ export class RegisterUserUseCase extends UseCase<DtoReqCreateUser, User> {
 
   async execute(dto: DtoReqCreateUser): Promise<User> {
     const userResult = User.create({
-      name: dto.name.getValue(),
-      email: dto.email.getValue(),
-      age: dto.age.getValue(),
+      name: dto.name,
+      email: dto.email,
+      age: dto.age,
     });
     if (isFailure(userResult)) throw userResult.error;
 
@@ -417,7 +435,7 @@ export class RegisterUserUseCase extends UseCase<DtoReqCreateUser, User> {
 ```
 
 **Por que assim:**
-- Recebe DTO já validado — nunca primitivos
+- Recebe DTO já validado e repassa os TypeFields ao Aggregate — nunca primitivos
 - Retorna domain model — nunca primitivos
 - `throw` na fronteira da aplicação — converte `Result` error em exception
 - Repository injetado via constructor (Dependency Inversion)
@@ -488,11 +506,11 @@ export class MapperUser implements IMapper<User, TUserJson> {
 
 ```typescript
 // src/modules/user/infrastructure/repository-user-prisma.ts
-import { ok, err, type ResultPromise, type Exceptions, ExceptionDb, FId } from "tyforge";
-import type { Paginated, IPaginationParams } from "tyforge";
+import { ok, err, ExceptionDb } from "tyforge";
+import type { ResultPromise, Exceptions, FId } from "tyforge";
 import type { PrismaClient } from "@prisma/client";
 import type { IRepositoryUser } from "../domain/repository-user.interface";
-import { User } from "../domain/user.aggregate";
+import type { User } from "../domain/user.aggregate";
 import { MapperUser } from "../application/mapper-user";
 
 export class RepositoryUserPrisma implements IRepositoryUser {
@@ -505,8 +523,8 @@ export class RepositoryUserPrisma implements IRepositoryUser {
       const raw = await this.prisma.user.findUnique({ where: { id: id.getValue() } });
       if (!raw) return ok(null);
       return this.mapper.toDomain(raw);
-    } catch (error) {
-      return err(ExceptionDb.create("Failed to find user", error));
+    } catch {
+      return err(ExceptionDb.queryError());
     }
   }
 
@@ -516,17 +534,15 @@ export class RepositoryUserPrisma implements IRepositoryUser {
       if (!persistence.success) return persistence;
       await this.prisma.user.create({ data: persistence.value });
       return ok(entity);
-    } catch (error) {
-      return err(ExceptionDb.create("Failed to create user", error));
+    } catch {
+      return err(ExceptionDb.queryError());
     }
   }
-
-  // ... demais métodos do RepositoryCrud
 }
 ```
 
 **Por que assim:**
-- Implementa interface do domain (Dependency Inversion)
+- Implementa interface do domain (Dependency Inversion). Para o CRUD completo, estenda a classe abstrata `RepositoryCrud<User>`
 - Usa Mapper para converter entre domain e persistência
 - Erros de banco viram `ExceptionDb` — nunca throw genérico
 - `ResultPromise` — async + Result pattern
@@ -539,7 +555,7 @@ export class RepositoryUserPrisma implements IRepositoryUser {
 ```typescript
 // src/app/api/users/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { Exceptions, isFailure } from "tyforge";
+import { Exceptions, OHttpStatus, isFailure } from "tyforge";
 import { DtoReqCreateUser } from "@/modules/user/application/dtos/dto-req-create-user";
 import { DtoResUserProfile } from "@/modules/user/application/dtos/dto-res-user-profile";
 import { RegisterUserUseCase } from "@/modules/user/application/use-cases/register-user.use-case";
@@ -555,7 +571,7 @@ export async function POST(request: NextRequest) {
   if (isFailure(dtoResult)) {
     return NextResponse.json(
       { error: dtoResult.error.detail },
-      { status: 400 },
+      { status: dtoResult.error.status },
     );
   }
 
@@ -568,22 +584,28 @@ export async function POST(request: NextRequest) {
     // 4. Map to response DTO
     const responseResult = DtoResUserProfile.fromDomain(user);
     if (isFailure(responseResult)) {
-      return NextResponse.json({ error: "Internal error" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Internal error" },
+        { status: OHttpStatus.INTERNAL_SERVER_ERROR },
+      );
     }
 
-    // 5. Serialize with expose level (email hidden in public)
+    // 5. Public output (email becomes "[REDACTED]")
     const responseBody = responseResult.value.toJSON();
-    return NextResponse.json(responseBody, { status: 201 });
+    return NextResponse.json(responseBody, { status: OHttpStatus.CREATED });
 
   } catch (error) {
     // 6. Handle domain/application exceptions
     if (error instanceof Exceptions) {
       return NextResponse.json(
         { error: error.detail },
-        { status: 400 },
+        { status: error.status },
       );
     }
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: OHttpStatus.INTERNAL_SERVER_ERROR },
+    );
   }
 }
 ```
@@ -593,8 +615,8 @@ export async function POST(request: NextRequest) {
 - Zero lógica de negócio aqui
 - `DtoReqCreateUser.create(body)` valida input desconhecido
 - `DtoResUserProfile.fromDomain(user)` monta a resposta
-- `toJSON()` esconde campos `expose: "private"` (email)
-- Exceptions do domain são capturadas e convertidas em HTTP response
+- `toJSON()` troca campos `expose: "private"` (email) por `"[REDACTED]"`
+- Exceptions do domain são capturadas e convertidas em HTTP response, com o `status` da própria exception
 
 ---
 
@@ -611,8 +633,7 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
      │       └── validateRules → minLength, maxLength, regex
      │
      ├── RegisterUserUseCase.execute(dto)
-     │   ├── User.create({ name, email, age })
-     │   │   ├── userValidator.create() → validates full schema
+     │   ├── User.create({ name, email, age }) → TypeFields from the DTO
      │   │   ├── Business rules: age >= 18
      │   │   ├── FId.generate() → UUID v7
      │   │   ├── new User(props) → private constructor
@@ -621,10 +642,10 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
      │   └── repository.create(user) → Prisma INSERT
      │
      ├── DtoResUserProfile.fromDomain(user) → Result<DtoRes>
-     └── toJSON() → { id, name, age, status }
-                                      (email hidden: expose "private")
+     └── toJSON() → { id, name, email, age, status }
+                                      (email redacted: expose "private")
 
-  HTTP 201 { id: "019d...", name: "João", age: 25, status: "active" }
+  HTTP 201 { id: "019d...", name: "João", email: "[REDACTED]", age: 25, status: "active" }
 ```
 
 ---
@@ -637,7 +658,7 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
 |---|---|
 | **S** — Single Responsibility | Cada classe tem uma responsabilidade: TypeField valida, Aggregate tem regras, UseCase orquestra, Mapper converte |
 | **O** — Open/Closed | Novos TypeFields estendem `TypeField<T>` sem modificar a base. Novas regras de lint estendem `Rule` |
-| **L** — Liskov Substitution | `Entity` substitui `ValueObject` em contextos que precisam de identidade. `Aggregate` substitui `Entity` |
+| **L** — Liskov Substitution | `Entity`, `ValueObject` e `DomainEvent` podem ser usados onde se espera `ClassDomainModels`. `Aggregate` substitui `Entity` |
 | **I** — Interface Segregation | `RepositoryRead` separado de `RepositoryCrud`. `IMapper` com métodos coesos |
 | **D** — Dependency Inversion | UseCase depende de `IRepositoryUser` (interface), não de `RepositoryUserPrisma` (implementação) |
 
@@ -645,11 +666,11 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
 
 | Regra | Enforcement |
 |---|---|
-| Sem `any` | `tyforge-lint` rule: no-any |
-| Sem `as` cast | `tyforge-lint` rule: no-cast |
-| Sem `!` assertion | `tyforge-lint` rule: no-non-null |
-| Sem `export default` | `tyforge-lint` rule: no-export-default |
-| Sem magic numbers HTTP | `tyforge-lint` rule: no-magic-http-status |
+| Sem `any` | `tyforge-guard` rule: no-any |
+| Sem `as` cast | `tyforge-guard` rule: no-cast |
+| Sem `!` assertion | `tyforge-guard` rule: no-non-null |
+| Sem `export default` | `tyforge-guard` rule: no-export-default |
+| Sem magic numbers HTTP | `tyforge-guard` rule: no-magic-http-status |
 | Nomes em inglês | Convenção do projeto |
 | Prefixos consistentes | F, T, I, O, Dto, DtoReq, DtoRes, Event, Exception, Repository, Mapper |
 
@@ -666,21 +687,25 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
 
 ## Configuração do Linter
 
+O linter é um pacote separado, `@tyforge/guard`:
+
 ```bash
+npm install --save-dev @tyforge/guard
+
 # Verificar todos os arquivos
-npx tyforge-lint --all
+npx tyforge-guard
 
 # Verificar apenas staged (pre-commit)
-npx tyforge-lint --staged
+npx tyforge-guard --staged
 
 # Auto-corrigir o que puder
-npx tyforge-lint --fix
+npx tyforge-guard --fix
 
 # Output JSON para CI
-npx tyforge-lint --all --format json
+npx tyforge-guard --format json
 
 # Configurar hooks de pre-commit
-npx tyforge-lint --init
+npx tyforge-guard --init
 ```
 
 ---
@@ -729,7 +754,7 @@ npx tyforge-lint --init
 
 - [ ] `npm run typecheck` — zero erros
 - [ ] `npm run test` — zero falhas
-- [ ] `npx tyforge-lint --all` — zero violações
+- [ ] `npx tyforge-guard` — zero violações
 - [ ] Zero `any`, `as`, `!`, `@ts-ignore`, `export default`
 - [ ] Todos os TypeFields com prefixo `F`
 - [ ] Todos os tipos com prefixo `T`
@@ -751,10 +776,11 @@ export async function POST(req: NextRequest) {
 }
 
 // CORRETO — regra no Aggregate
-static create(data: TUserJson): Result<User, Exceptions> {
-  if (result.value.age.getValue() < 18) {
+static create(data: TUserCreateInput): Result<User, Exceptions> {
+  if (data.age.getValue() < 18) {
     return err(ExceptionBusiness.invalidBusinessRule("User must be at least 18"));
   }
+  // ...
 }
 ```
 
@@ -788,7 +814,7 @@ const id = new FId("...");
 const event = new EventUserRegistered(...);
 
 // CORRETO
-const id = FId.create("...");
+const id = FId.create("..."); // Result<FId, ExceptionValidation>
 const event = EventUserRegistered.create({ ... });
 ```
 

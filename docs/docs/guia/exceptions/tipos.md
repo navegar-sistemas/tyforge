@@ -5,7 +5,7 @@ sidebar_position: 2
 
 # Tipos de Exceção
 
-O TyForge fornece seis classes de exceção especializadas, cada uma com factory methods estáticos que encapsulam os metadados RFC 7807 apropriados.
+O TyForge fornece classes de exceção especializadas, cada uma com factory methods estáticos que encapsulam os metadados RFC 7807 apropriados.
 
 ## Catálogo
 
@@ -17,6 +17,12 @@ O TyForge fornece seis classes de exceção especializadas, cada uma com factory
 | `ExceptionAuth` | 401, 403, 400, 404, 409, 429 | Erros de autenticação e autorização |
 | `ExceptionDb` | 400, 404, 409, 422, 500, 503 | Erros de banco de dados |
 | `ExceptionUnexpected` | 500 | Erros inesperados e não tratados |
+| `ExceptionOptimisticLock` | 409 | Conflito de concorrência na atualização de uma entidade |
+| `ExceptionGeneric` | Definido por quem cria | Erro genérico com dados anexados |
+| `ExceptionImplementation` | 500 | Erros internos de implementação ou configuração |
+| `ExceptionInterface` | 500 | Tipo de instância inválido para a interface de saída |
+| `ExceptionBooleanInvalid`, `ExceptionIntInvalid` | 400 | Valor booleano ou inteiro inválido |
+| `ExceptionDate`, `ExceptionId`, `ExceptionJson`, `ExceptionString`, `ExceptionText` | 400 | Valor inválido ou ausente, por tipo de dado |
 
 ---
 
@@ -127,7 +133,7 @@ const acesso = ExceptionAuth.accessDenied();
 // status: 403, code: "AUTH_ACCESS_DENIED"
 ```
 
-**Factory methods (principais):**
+**Factory methods:**
 
 | Método | Status | Code |
 |--------|--------|------|
@@ -157,7 +163,7 @@ const acesso = ExceptionAuth.accessDenied();
 | `invalidInviteToken()` | 400 | `AUTH_INVALID_INVITE_TOKEN` |
 | `invalidBackupCode()` | 401 | `AUTH_INVALID_BACKUP_CODE` |
 
-Métodos como `mfaLockout()` e `rateLimited()` aceitam `retryAfterSeconds` em `additionalFields`. O método `stepUpRequired(scope)` adiciona `required_scope` em `additionalFields`.
+Os métodos `mfaLockout()` e `rateLimited()` aceitam `retryAfterSeconds` e o expõem como `retry_after_seconds` em `additionalFields`. O método `stepUpRequired(scope)` adiciona `required_scope` em `additionalFields`.
 
 ---
 
@@ -198,7 +204,9 @@ const fk = ExceptionDb.foreignKeyConstraintViolation("cliente_id");
 Erros inesperados e não tratados. Status HTTP 500 (Internal Server Error).
 
 ```typescript
-import ExceptionUnexpected from "tyforge";
+import { ExceptionUnexpected } from "tyforge";
+
+const error = new Error("ECONNREFUSED");
 
 const erro = ExceptionUnexpected.create({
   message: "Conexão recusada pelo servidor remoto",
@@ -220,15 +228,111 @@ const externo = ExceptionUnexpected.externalService({
 | `create(log?)` | Cria exceção inesperada com log opcional (`message`, `stack`, `context`) |
 | `externalService(log?)` | Cria exceção para falha em serviço externo |
 
-A propriedade `log` (tipo `ExceptionLog`) permite anexar informações de diagnóstico sem expor ao cliente:
+A propriedade `log` permite anexar informações de diagnóstico sem expor ao cliente: ela não é enumerável e não entra no `toJSON()`. O tipo é a interface interna `IExceptionLog`:
 
 ```typescript
-interface ExceptionLog {
+interface IExceptionLog {
   message?: string;
   stack?: string;
   context?: Record<string, unknown>;
 }
 ```
+
+---
+
+## ExceptionOptimisticLock
+
+Conflito de concorrência: a entidade foi modificada por outro processo. Status HTTP 409, code `OPTIMISTIC_LOCK`.
+
+```typescript
+import { ExceptionOptimisticLock } from "tyforge";
+
+const conflito = ExceptionOptimisticLock.create("Pedido", "123");
+// detail: "A entidade Pedido (123) foi modificada por outro processo"
+```
+
+**Factory methods:**
+
+| Método | Descrição |
+|--------|-----------|
+| `create(entity, id?)` | Cria a exceção com o nome da entidade e, se informado, o id |
+
+---
+
+## ExceptionGeneric
+
+Erro genérico com o status HTTP escolhido por quem cria. Code `GENERIC_ERROR`.
+
+```typescript
+import { ExceptionGeneric, OHttpStatus } from "tyforge";
+
+const erro = ExceptionGeneric.create(OHttpStatus.BAD_GATEWAY, { serviço: "api-pagamentos" });
+// status: 502, detail: "Ocorreu um erro durante a operação."
+```
+
+**Factory methods:**
+
+| Método | Descrição |
+|--------|-----------|
+| `create(status, data, detail?)` | Cria a exceção com o status e os dados, que ficam na propriedade `data` |
+
+---
+
+## ExceptionImplementation
+
+Erros internos de implementação ou configuração. Status HTTP 500, code `IMPLEMENTATION_ERROR`.
+
+```typescript
+import { ExceptionImplementation } from "tyforge";
+
+const metodo = ExceptionImplementation.missingMethod("execute", "RegisterUser");
+// detail: "Método 'execute' não implementado em 'RegisterUser'"
+```
+
+**Factory methods:**
+
+| Método | Descrição |
+|--------|-----------|
+| `create(log?)` | Problema interno, com log opcional |
+| `missingMethod(methodName, className)` | Método não implementado |
+| `invalidReturnType(expectedType, actualType)` | Tipo de retorno inválido |
+| `missingDependency(dependencyName)` | Dependência não encontrada |
+| `configurationError()` | Configuração não definida corretamente |
+
+---
+
+## ExceptionInterface
+
+Falha ao validar o tipo de instância para a interface de saída. Status HTTP 500, code `INTERFACE_ERROR`.
+
+**Factory methods:**
+
+| Método | Descrição |
+|--------|-----------|
+| `create(field?, log?)` | Cria a exceção com o campo e um log opcional |
+
+---
+
+## Exceções por tipo de dado
+
+Status HTTP 400 (Bad Request). Todas recebem o nome do campo, usado no `detail`.
+
+```typescript
+import { ExceptionDate } from "tyforge";
+
+const data = ExceptionDate.invalid("nascimento");
+// code: "DATE_INVALID", detail: "A data fornecida para o campo 'nascimento' é inválida."
+```
+
+| Classe | Factory methods | Code |
+|--------|-----------------|------|
+| `ExceptionBooleanInvalid` | `create(field?)` | `BOOLEAN_INVALID` |
+| `ExceptionIntInvalid` | `create(field?)` | `INT_INVALID` |
+| `ExceptionDate` | `invalid(field?)`, `undefined(field?)` | `DATE_INVALID`, `DATE_UNDEFINED` |
+| `ExceptionId` | `invalid(field?)`, `undefined(field?)` | `ID_INVALID`, `ID_UNDEFINED` |
+| `ExceptionJson` | `invalid(field?)`, `undefined(field?)` | `JSON_INVALID`, `JSON_UNDEFINED` |
+| `ExceptionString` | `invalid(field?)`, `undefined(field?)` | `STRING_INVALID`, `STRING_UNDEFINED` |
+| `ExceptionText` | `invalid(field?)`, `undefined(field?)` | `TEXT_INVALID`, `TEXT_UNDEFINED` |
 
 ---
 
@@ -251,6 +355,8 @@ function sacar(valor: number, saldo: number): Result<number, ExceptionBusiness> 
 Para TypeFields, a exceção é retornada automaticamente pelo `create()`:
 
 ```typescript
+import { FEmail } from "tyforge";
+
 const result = FEmail.create("inválido");
 // Result<FEmail, ExceptionValidation>
 // result.error.field === "Email"

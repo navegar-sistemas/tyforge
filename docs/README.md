@@ -1,35 +1,35 @@
-# TyForge - Documentacao Tecnica
+# TyForge - Documentação Técnica
 
-Site de documentacao do TyForge da Navegar Sistemas, construido com [Docusaurus](https://docusaurus.io/).
+Site de documentação do TyForge da Navegar Sistemas, construído com [Docusaurus](https://docusaurus.io/).
 
-## Inicio Rapido
+## Início Rápido
 
-### Pre-requisitos
+### Pré-requisitos
 
-- Node.js v18.0.0+
-- npm v9.0.0+
+- Node.js v24.0.0+
+- npm (instalado com o Node.js)
 
-### Instalacao e Execucao
+### Instalação e Execução
 
 ```bash
-# Instalar dependencias
+# Instalar dependências
 npm install
 
 # Iniciar servidor de desenvolvimento (porta 4200)
 npm run dev
 
-# Build para producao
+# Build para produção
 npm run build
 
 # Servir build localmente
 npm run serve
 ```
 
-O site estara disponivel em: http://localhost:4200
+O site estará disponível em: http://localhost:4200
 
 ## Docker
 
-### Producao
+### Produção
 
 ```bash
 docker compose -f docker-compose.yml up
@@ -47,18 +47,18 @@ docker compose up
 
 O override de desenvolvimento:
 - Usa `Dockerfile.dev` com `docusaurus start --poll` (hot reload)
-- Monta volumes locais (`docs/`, `src/`, `static/`, configs) para refletir alteracoes em tempo real
+- Monta a pasta do projeto inteira em `/app` para refletir alterações em tempo real. A `node_modules` usada é a local: rode `npm install` antes
 - Desabilita `read_only` e `healthcheck`
-- Aumenta limites de CPU/memoria para suportar o webpack em modo dev
+- Aumenta limites de CPU/memória para suportar o webpack em modo dev
 
 ## Comandos
 
 ```bash
 npm run dev          # Servidor de desenvolvimento
-npm run build        # Build para producao
+npm run build        # Build para produção
 npm run serve        # Serve build local
 npm run clear        # Limpa cache
-npm run typecheck    # Verificacao de tipos
+npm run typecheck    # Verificação de tipos
 ```
 
 ---

@@ -12,13 +12,19 @@ Type Fields do tipo string encapsulam e validam textos com regras específicas d
 | Classe | Min | Max | Validação extra | Arquivo |
 |--------|-----|-----|-----------------|---------|
 | `FString` | 1 | 255 | — | `string.typefield.ts` |
-| `FEmail` | 5 | 200 | Regex RFC 5322 + lowercase/trim | `email.typefield.ts` |
+| `FEmail` | 5 | 200 | Regex de email do HTML5 | `email.typefield.ts` |
 | `FPassword` | 8 | 128 | Maiúscula + minúscula + dígito + especial + detecção de padrões previsíveis | `password.typefield.ts` |
 | `FFullName` | 2 | 140 | — | `full-name.typefield.ts` |
 | `FDescription` | 1 | 1000 | — | `description.typefield.ts` |
 | `FMapKey` | 1 | 255 | Sem espaços nas pontas + sem caracteres de controle | `map-key.typefield.ts` |
 | `FText` | 1 | 4000 | — | `text.typefield.ts` |
 | `FBusinessName` | 1 | 100 | — | `business-name.typefield.ts` |
+| `FPhoneNumber` | 10 | 11 | Apenas dígitos; `us`: 10 dígitos; `br`: fixo (10) ou celular (11) | `phone-number.typefield.ts` |
+| `FZipCode` | 5 | 9 | Apenas dígitos; `us`: 5 ou 9 dígitos; `br`: CEP de 8 dígitos | `zip-code.typefield.ts` |
+
+:::info Espaços nas pontas
+Os campos desta página removem os espaços do início e do fim do valor na criação. As exceções são `FPassword`, que preserva o valor exato, e `FMapKey`, que recusa a chave.
+:::
 
 ---
 
@@ -50,7 +56,7 @@ texto.getValue(); // "Meu texto"
 
 ## FEmail
 
-Endereço de email válido seguindo o padrão RFC 5322. O método `formatted()` retorna o valor em lowercase com trim.
+Endereço de email válido conforme a regra de email da especificação HTML5. `getValue()` mantém maiúsculas e minúsculas como informadas; o método `formatted()` retorna o valor em lowercase.
 
 ```typescript
 import { FEmail } from "tyforge";
@@ -58,14 +64,14 @@ import { FEmail } from "tyforge";
 const result = FEmail.create("Usuario@Email.COM");
 // Result<FEmail, ExceptionValidation>
 
-const email = FEmail.createOrThrow("usuario@email.com");
-email.getValue();  // "usuario@email.com"
-email.formatted(); // "usuario@email.com" (lowercase + trim)
+const email = FEmail.createOrThrow("Usuario@Email.COM");
+email.getValue();  // "Usuario@Email.COM"
+email.formatted(); // "usuario@email.com" (lowercase)
 ```
 
 **Regras de validação:**
 - Comprimento entre 5 e 200 caracteres
-- Deve corresponder ao regex `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`
+- Deve ter o formato `local@domínio` da regra de email do HTML5, que não exige ponto no domínio (`usuario@localhost` é aceito)
 
 ---
 
@@ -90,6 +96,7 @@ senha.getValue(); // "Senh@Forte1"
 - Pelo menos um dígito (`/[0-9]/`)
 - Pelo menos um caractere especial (`/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/`)
 - Rejeita senhas previsíveis (padrões de teclado, dígitos sequenciais, caracteres repetidos)
+- Preserva os espaços do início e do fim (sem trim)
 
 ### Indicador de força (`getStrength`)
 
@@ -125,8 +132,8 @@ FPassword.isWeak("K9#mPx2!vR"); // false — sem padrões
 
 **Padrões detectados:**
 - Caracteres repetidos (≤ 2 caracteres únicos após lowercase)
-- Dígitos sequenciais ascendentes (4+ consecutivos: `1234`, `5678`)
-- Dígitos sequenciais descendentes (4+ consecutivos: `4321`, `8765`)
+- Dígitos sequenciais ascendentes: a senha tem 4 ou mais dígitos e todos eles, juntos, formam uma sequência (`1234`, `5678`)
+- Dígitos sequenciais descendentes: a mesma regra na ordem inversa (`4321`, `8765`)
 - Padrões de teclado: `qwerty`, `qwertz`, `azerty`, `asdfgh`, `zxcvbn`, `!@#$%^`, `1qaz2wsx`, `qazwsx`
 
 ---
@@ -178,7 +185,7 @@ import { FMapKey } from "tyforge";
 
 FMapKey.create("endereço.principal"); // OK
 FMapKey.create(" tema ");             // erro: espaços nas pontas
-FMapKey.create("tema\n");             // erro: caractere de controle
+FMapKey.create("tema\tescuro");       // erro: caractere de controle
 ```
 
 **Regras de validação:**
@@ -223,3 +230,72 @@ nome.getValue(); // "Tech Solutions Corp"
 
 **Regras de validação:**
 - Comprimento entre 1 e 100 caracteres
+
+---
+
+## FPhoneNumber
+
+Número de telefone com DDD (ou código de área), apenas com dígitos e sem o código do país. A regra e a máscara dependem de `TypeField.localeRegion`.
+
+```typescript
+import { FPhoneNumber } from "tyforge";
+
+const result = FPhoneNumber.create("2025550123");
+// Result<FPhoneNumber, ExceptionValidation>
+
+const telefone = FPhoneNumber.createOrThrow("2025550123");
+telefone.getValue();  // "2025550123"
+telefone.formatted(); // "(202) 555-0123"
+```
+
+### Com locale brasileiro
+
+```typescript
+import { FPhoneNumber, TypeField } from "tyforge";
+
+TypeField.configure({ localeRegion: "br" });
+
+const celular = FPhoneNumber.createOrThrow("11999998888");
+celular.formatted(); // "(11) 99999-8888"
+
+const fixo = FPhoneNumber.createOrThrow("1133334444");
+fixo.formatted(); // "(11) 3333-4444"
+```
+
+**Regras de validação:**
+- Apenas dígitos numéricos (`/^\d+$/`)
+- Locale `us`: exatamente 10 dígitos
+- Locale `br`: 11 dígitos com `9` após o DDD (celular) ou 10 dígitos com `2` a `5` após o DDD (fixo)
+
+---
+
+## FZipCode
+
+Código postal, apenas com dígitos. A regra e a máscara dependem de `TypeField.localeRegion`.
+
+```typescript
+import { FZipCode } from "tyforge";
+
+const result = FZipCode.create("12345");
+// Result<FZipCode, ExceptionValidation>
+
+const zip = FZipCode.createOrThrow("123456789");
+zip.getValue();  // "123456789"
+zip.formatted(); // "12345-6789"
+```
+
+### Com locale brasileiro
+
+```typescript
+import { FZipCode, TypeField } from "tyforge";
+
+TypeField.configure({ localeRegion: "br" });
+
+const cep = FZipCode.createOrThrow("01310100");
+cep.formatted(); // "01310-100"
+```
+
+**Regras de validação:**
+- Apenas dígitos numéricos (`/^\d+$/`)
+- Locale `us`: exatamente 5 dígitos (ZIP) ou 9 dígitos (ZIP+4)
+- Locale `br`: exatamente 8 dígitos (CEP)

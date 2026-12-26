@@ -8,7 +8,7 @@ ValueObject é um objeto imutável **sem identidade**. Dois ValueObjects com os 
 
 - **Sem identidade** — não tem `id`, não tem `FId`/`FIdSeq`
 - **Imutável** — campos `readonly`, sem setters, sem mutação
-- **Igualdade por valor** — `equals()` compara JSON (herdado da base)
+- **Igualdade por valor** — `equals()` compara `serialize("redacted")`, com todos os campos (herdado da base)
 - **Sem Repository** — ValueObject NÃO tem Repository próprio. Vive dentro de um Aggregate
 - **Sem ciclo de vida** — não é criado/buscado/deletado independentemente. É parte de um Aggregate
 
@@ -114,6 +114,12 @@ const customerSchema = {
   address: { type: Address },
 } satisfies ISchema;
 
+type TCustomerProps = InferProps<typeof customerSchema>;
+type TCustomerJson = InferJson<typeof customerSchema>;
+
+const customerValidator =
+  SchemaBuilder.compile(customerSchema);
+
 class Customer extends Aggregate<
   TCustomerProps,
   TCustomerJson
@@ -123,7 +129,19 @@ class Customer extends Aggregate<
   readonly email: FEmail;
   readonly address: Address;
 
-  // ...
+  protected readonly _classInfo = {
+    name: "Customer",
+    version: "1.0.0",
+    description: "Customer",
+  };
+
+  private constructor(props: TCustomerProps) {
+    super();
+    this.id = props.id;
+    this.name = props.name;
+    this.email = props.email;
+    this.address = props.address;
+  }
 
   static create(data: {
     name: FString;
@@ -135,6 +153,14 @@ class Customer extends Aggregate<
       ...data,
     }));
   }
+
+  static assign(
+    data: TCustomerJson,
+  ): Result<Customer, Exceptions> {
+    const result = customerValidator.assign(data);
+    if (isFailure(result)) return result;
+    return ok(new Customer(result.value));
+  }
 }
 ```
 
@@ -143,6 +169,9 @@ O `toJSON()` do Aggregate faz deep unwrap automaticamente — os campos do `Addr
 ### 4. Igualdade por valor
 
 ```typescript
+// FStateCode e FZipCode validam pela região configurada
+TypeField.configure({ localeRegion: "br" });
+
 const a1 = Address.create({
   street: "Rua X",
   city: "SP",
@@ -159,10 +188,6 @@ const a2 = Address.create({
   number: 100,
 });
 
-// Mesmos valores = iguais
-a1.value.equals(a2.value); // true
-
-// Valores diferentes = não iguais
 const a3 = Address.create({
   street: "Rua Y",
   city: "RJ",
@@ -171,7 +196,13 @@ const a3 = Address.create({
   number: 200,
 });
 
-a1.value.equals(a3.value); // false
+if (isSuccess(a1) && isSuccess(a2) && isSuccess(a3)) {
+  // Mesmos valores = iguais
+  a1.value.equals(a2.value); // true
+
+  // Valores diferentes = não iguais
+  a1.value.equals(a3.value); // false
+}
 ```
 
 ## Quando usar ValueObject
@@ -225,8 +256,9 @@ class RepositoryAddress extends RepositoryRead<Address> {
 // ✅ CORRETO — ValueObject vive no Aggregate
 // Address é buscado junto com Customer
 class RepositoryCustomer extends RepositoryCrud<Customer> {
-  async findById(id) {
+  async findById(id: TEntityId) {
     const raw = await db.findById(id);
+    if (!raw) return ok(null);
     // Customer.assign() hidrata Address internamente
     return this.mapper.toDomain(raw);
   }
@@ -245,6 +277,7 @@ class MapperCustomer implements IMapper<Customer, TCustomerJson> {
     // Customer.assign() chama Address.assign() internamente via schema
     return Customer.assign(raw);
   }
+  // ... demais métodos de IMapper
 }
 ```
 
@@ -256,11 +289,15 @@ const address = Address.create({ ... });
 await repositoryAddress.create(address.value);
 
 // ✅ CORRETO — VO é parte do Aggregate
+const address = Address.create(dto.address);
+if (isFailure(address)) return address;
+
 const customer = Customer.create({
   name: dto.name,
   email: dto.email,
-  address: Address.create(dto.address).value,
+  address: address.value,
 });
+if (isFailure(customer)) return customer;
 await repositoryCustomer.create(customer.value);
 ```
 
@@ -272,6 +309,9 @@ customer.address.street = newStreet;
 
 // ✅ CORRETO — criar novo VO e novo Aggregate
 const newAddress = Address.create({ ...newData });
+if (isFailure(newAddress)) return newAddress;
+
+// O id vem no spread, então a identidade do Customer é mantida
 const updatedCustomer = Customer.create({
   ...customer,
   address: newAddress.value,

@@ -5,15 +5,15 @@ sidebar_position: 1
 
 # GraphQL Client
 
-O TyForge fornece uma classe base abstrata `ServiceGraphQL` para construir clientes GraphQL type-safe com integração nativa ao Result pattern. Toda operação retorna `Result<T, Exceptions>` — nunca lança exceções.
+O pacote `@tyforge/graphql` fornece uma classe base abstrata `ServiceGraphQL` para construir clientes GraphQL type-safe com integração nativa ao Result pattern. Toda operação retorna `Result<T, Exceptions>` — nunca lança exceções.
 
 ## Conceito
 
-`ServiceGraphQL` é uma classe abstrata que encapsula `fetch` com:
+`ServiceGraphQL` é uma classe abstrata que encapsula o `graphql-request` com:
 
 - Bloqueio automático de introspection queries
 - Sanitização recursiva de variables contra prototype pollution
-- Validação HTTPS no endpoint (aceita localhost em desenvolvimento)
+- Validação HTTPS no endpoint via `FUrlOrigin` (aceita localhost em desenvolvimento)
 - Timeout configurável via `AbortController`
 - Autenticação plugável via método abstrato
 - Métodos de conveniência (`query`, `mutation`)
@@ -23,22 +23,28 @@ O TyForge fornece uma classe base abstrata `ServiceGraphQL` para construir clien
 
 ## Criando um cliente GraphQL
 
-Para usar, crie uma classe concreta que estenda `ServiceGraphQL` e implemente `endpoint` e `getAuthHeaders()`:
+```bash
+npm install tyforge @tyforge/graphql
+```
+
+Para usar, crie uma classe concreta que estenda `ServiceGraphQL` e implemente `_classInfo`, `endpoint` e `getAuthHeaders()`. Os parâmetros de cada operação são validados por um `DtoGraphQLRequest`:
 
 ```typescript
-import { ServiceGraphQL, ExceptionGraphQL } from "tyforge/graphql";
-import { ok, err, isSuccess, isFailure } from "tyforge/result";
-import type { TGraphQLResult } from "tyforge/graphql";
+import { DtoGraphQLRequest, ServiceGraphQL, ExceptionGraphQL } from "@tyforge/graphql";
+import { ok, err, isFailure } from "tyforge/result";
+import { FString, FUrlOrigin } from "tyforge/type-fields";
+import type { TGraphQLResult } from "@tyforge/graphql";
 import type { Result } from "tyforge/result";
 import type { Exceptions } from "tyforge/exceptions";
 
 class PaymentGraphQLClient extends ServiceGraphQL {
+  protected readonly _classInfo = { name: "PaymentGraphQLClient", version: "1.0.0", description: "Payment gateway GraphQL client" };
   readonly endpoint = FUrlOrigin.createOrThrow("https://api.gateway.com/graphql");
 
-  protected async getAuthHeaders(): Promise<Result<Record<string, string>, Exceptions>> {
+  protected async getAuthHeaders(): Promise<Result<Record<string, FString>, Exceptions>> {
     const token = await this.fetchToken();
     if (!token) return err(ExceptionGraphQL.unauthorized());
-    return ok({ Authorization: `Bearer ${token}` });
+    return ok({ Authorization: FString.createOrThrow(`Bearer ${token}`) });
   }
 
   private async fetchToken(): Promise<string | null> {
@@ -47,61 +53,85 @@ class PaymentGraphQLClient extends ServiceGraphQL {
   }
 
   async getCharges(): TGraphQLResult<unknown> {
-    return this.query(
-      `query GetCharges { charges { id amount status } }`,
-      undefined,
-      { authenticated: true },
-    );
+    const dto = DtoGraphQLRequest.create({
+      query: `query GetCharges { charges { id amount status } }`,
+      authenticated: true,
+    });
+    if (isFailure(dto)) return dto;
+    return this.query(dto.value);
   }
 
   async createCharge(amount: number, description: string): TGraphQLResult<unknown> {
-    return this.mutation(
-      `mutation CreateCharge($amount: Int!, $description: String!) {
+    const dto = DtoGraphQLRequest.create({
+      query: `mutation CreateCharge($amount: Int!, $description: String!) {
         createCharge(amount: $amount, description: $description) { id status }
       }`,
-      { amount, description },
-      { authenticated: true },
-    );
+      variables: { amount, description },
+      authenticated: true,
+    });
+    if (isFailure(dto)) return dto;
+    return this.mutation(dto.value);
   }
 }
 ```
 
+Os headers usam `FString`, que aceita até 255 caracteres. Um token maior que isso (comum em JWT) é rejeitado.
+
 ## Métodos
 
-`ServiceGraphQL` fornece dois métodos protegidos que delegam para `execute()`:
+`ServiceGraphQL` fornece dois métodos `protected`, que só podem ser chamados dentro da classe concreta:
 
 | Método | Assinatura | Descrição |
 |--------|-----------|-----------|
-| `query` | `query(document, variables?, options?)` | Executa uma query GraphQL |
-| `mutation` | `mutation(document, variables?, options?)` | Executa uma mutation GraphQL |
+| `query` | `query(dto: DtoGraphQLRequest)` | Executa uma query GraphQL |
+| `mutation` | `mutation(dto: DtoGraphQLRequest)` | Executa uma mutation GraphQL |
 
-Ambos retornam `TGraphQLResult<unknown>`, que é `Promise<Result<T, Exceptions>>`.
+Ambos retornam `TGraphQLResult<unknown>`, que é `Promise<Result<unknown, Exceptions>>`.
 
 ## Tipos
 
+### DtoGraphQLRequest
+
+DTO que valida os parâmetros da operação. `DtoGraphQLRequest.create()` recebe valores primitivos e retorna `Result<DtoGraphQLRequest, Exceptions>`:
+
+| Campo | TypeField | Obrigatório | Descrição |
+|-------|-----------|-------------|-----------|
+| `query` | `FGraphQLDocument` | Sim | Document GraphQL, com até 100000 caracteres |
+| `variables` | `FJson` | Não | Variáveis da operação |
+| `operationName` | `FGraphQLOperationName` | Não | Nome da operação (extraído automaticamente se omitido) |
+| `headers` | mapa de `FString` | Não | Headers adicionais |
+| `authenticated` | `FBoolean` | Não | Se `true`, chama `getAuthHeaders()` |
+| `timeout` | `FInt` | Não | Timeout em milissegundos (de 1 a 300000) |
+| `fetchPolicy` | `FFetchPolicy` | Não | Política de cache. É validada, mas ainda não altera a requisição |
+
 ### IGraphQLRequest
 
-Parâmetros completos para uma requisição GraphQL:
+Formato dos parâmetros de uma requisição GraphQL, já como TypeFields:
 
 ```typescript
-interface IGraphQLRequest<TVars = Record<string, unknown>> {
-  query: string;                        // document GraphQL (query ou mutation)
-  variables?: TVars;                    // variáveis da operação
-  operationName?: string;              // nome da operação (extraído automaticamente se omitido)
-  headers?: Record<string, string>;    // headers adicionais
-  authenticated?: boolean;             // se true, chama getAuthHeaders()
-  timeout?: number;                    // timeout em milissegundos (máximo 300000)
-  fetchPolicy?: TFetchPolicy;         // política de cache
+interface IGraphQLRequest {
+  query: FGraphQLDocument;
+  variables?: FJson;
+  operationName?: FGraphQLOperationName;
+  headers?: Record<string, FString>;
+  authenticated?: FBoolean;
+  timeout?: FInt;
+  fetchPolicy?: FFetchPolicy;
 }
 ```
 
 ### TGraphQLRequestOptions
 
-Tipo derivado de `IGraphQLRequest` para os métodos de conveniência — exclui `query` e `variables` (já passados como argumentos):
+Os campos de `IGraphQLRequest` sem `query` e `variables`:
 
 ```typescript
-type TGraphQLRequestOptions = Omit<IGraphQLRequest, "query" | "variables">;
-// Equivale a: { operationName?, headers?, authenticated?, timeout?, fetchPolicy? }
+type TGraphQLRequestOptions = {
+  operationName?: FGraphQLOperationName;
+  headers?: Record<string, FString>;
+  authenticated?: FBoolean;
+  timeout?: FInt;
+  fetchPolicy?: FFetchPolicy;
+};
 ```
 
 ### IGraphQLError
@@ -138,7 +168,7 @@ type TGraphQLResult<T> = Promise<Result<T, Exceptions>>;
 
 ### TFetchPolicy
 
-Política de cache para operações:
+Valores aceitos pelo `FFetchPolicy` (exportado por `tyforge`):
 
 ```typescript
 type TFetchPolicy = "network-only" | "cache-first" | "no-cache";
@@ -148,48 +178,52 @@ type TFetchPolicy = "network-only" | "cache-first" | "no-cache";
 
 O timeout é configurável por operação via o campo `timeout` em milissegundos. Internamente usa `AbortController` para cancelar a requisição se o tempo exceder o limite.
 
-- Valor máximo: 300000ms (5 minutos)
-- Valores menores que 1 são ignorados
-- Valores decimais são arredondados para baixo (`Math.floor`)
+- Valores aceitos: de 1 a 300000ms (5 minutos). Fora dessa faixa, retorna `ExceptionGraphQL.invalidParams()` sem fazer a requisição
+- Valores decimais são rejeitados pelo `DtoGraphQLRequest.create()`
+- Sem `timeout`, nenhum limite é aplicado
 - Se o timeout for atingido, retorna `ExceptionGraphQL.timeout()` com status `504 Gateway Timeout`
 
 ```typescript
 // Query com timeout de 10 segundos
-const result = await client.getCharges({ timeout: 10000 });
-
-if (isFailure(result)) {
-  // result.error pode ser ExceptionGraphQL com code "GRAPHQL_TIMEOUT"
-}
+const dto = DtoGraphQLRequest.create({
+  query: `query GetCharges { charges { id amount status } }`,
+  timeout: 10000,
+});
+// Se estourar, result.error.code é "GRAPHQL_TIMEOUT"
 ```
 
-## Segurança — ServiceGraphQLSecurity
+## Segurança
 
-`ServiceGraphQLSecurity` é uma classe utilitária que protege contra ataques comuns em clientes GraphQL. Toda operação passa por validação antes de ser enviada.
+`ServiceGraphQLSecurity` é uma classe utilitária que protege contra ataques comuns em clientes GraphQL. Toda operação passa por validação antes de ser enviada. A validação do endpoint fica no TypeField `FUrlOrigin`.
 
 ### Proteções implementadas
 
 | Ataque | Proteção |
 |--------|----------|
 | **Introspection** | Bloqueia queries contendo `__schema` ou `__type` |
-| **Prototype pollution** | Sanitização recursiva de variables — remove chaves `__proto__`, `constructor`, `prototype` |
-| **HTTPS validation** | Rejeita endpoints que não sejam HTTPS (aceita `localhost` e `127.0.0.1` para desenvolvimento) |
-| **Header injection** | Headers sanitizados via `ServiceHttpSecurity.sanitizeHeaders()` (reutiliza proteção do módulo HTTP) |
+| **Prototype pollution** | Sanitização recursiva de variables — remove chaves `__proto__`, `constructor`, `prototype` de objetos e arrays aninhados, até 50 níveis de profundidade |
+| **HTTPS validation** | `FUrlOrigin` rejeita endpoints que não sejam HTTPS (aceita `localhost` e `127.0.0.1` para desenvolvimento) e IPs privados |
+| **Header injection** | Headers sanitizados via `ToolHeaderSecurity.sanitizeHeaders()` |
+| **SSRF por redirecionamento** | Redirecionamentos não são seguidos: a requisição falha |
+| **DNS rebinding** | Opcional: `validateEndpointDns()` aceita qualquer host por padrão. Sobrescreva-o com `ToolNetworkSecurity.resolveAndValidate()`, de `tyforge/tools/network-security` |
 
-### Métodos
+### Métodos de ServiceGraphQLSecurity
 
 | Método | Assinatura | Descrição |
 |--------|-----------|-----------|
-| `isIntrospectionQuery` | `(query: string) => boolean` | Detecta `__schema` ou `__type` no document |
-| `sanitizeVariables` | `(variables: Record<string, unknown>) => Record<string, unknown>` | Remove chaves perigosas recursivamente |
-| `isSecureEndpoint` | `(endpoint: string) => boolean` | Valida HTTPS ou localhost |
+| `isIntrospectionQuery` | `(query: FGraphQLDocument) => boolean` | Detecta `__schema` ou `__type` no document |
+| `sanitizeVariables` | `(variables: Record<string, unknown>) => Result<Record<string, unknown>, Exceptions>` | Remove chaves perigosas recursivamente. Acima de 50 níveis, retorna `ExceptionGraphQL.invalidParams()` |
 
 ### Exemplo de rejeição
 
 ```typescript
-import { ServiceGraphQLSecurity } from "tyforge/graphql";
+import { ServiceGraphQLSecurity } from "@tyforge/graphql";
+import { FGraphQLDocument, FUrlOrigin } from "tyforge/type-fields";
 
 // Introspection — bloqueada
-ServiceGraphQLSecurity.isIntrospectionQuery("{ __schema { types { name } } }");
+ServiceGraphQLSecurity.isIntrospectionQuery(
+  FGraphQLDocument.createOrThrow("{ __schema { types { name } } }"),
+);
 // true — a query será rejeitada automaticamente
 
 // Prototype pollution — sanitizada
@@ -198,18 +232,19 @@ const sanitized = ServiceGraphQLSecurity.sanitizeVariables({
   __proto__: { admin: true },
   nested: { constructor: "evil", safe: "ok" },
 });
-// { name: "valid", nested: { safe: "ok" } }
+// isSuccess(sanitized) === true
+// sanitized.value: { name: "valid", nested: { safe: "ok" } }
 
 // Endpoint inseguro — rejeitado
-ServiceGraphQLSecurity.isSecureEndpoint("http://api.evil.com/graphql");
+FUrlOrigin.create("http://api.evil.com/graphql").success;
 // false
 
 // Localhost — aceito (desenvolvimento)
-ServiceGraphQLSecurity.isSecureEndpoint("http://localhost:4000/graphql");
+FUrlOrigin.create("http://localhost:4000/graphql").success;
 // true
 
 // HTTPS — aceito
-ServiceGraphQLSecurity.isSecureEndpoint("https://api.gateway.com/graphql");
+FUrlOrigin.create("https://api.gateway.com/graphql").success;
 // true
 ```
 
@@ -221,22 +256,25 @@ ServiceGraphQLSecurity.isSecureEndpoint("https://api.gateway.com/graphql");
 |---------------|--------|-------------|-----------|--------|
 | `queryFailed(operationName, errors)` | `GRAPHQL_QUERY_FAILED` | 502 Bad Gateway | Não | Query retornou erros |
 | `mutationFailed(operationName, errors)` | `GRAPHQL_MUTATION_FAILED` | 502 Bad Gateway | Não | Mutation retornou erros |
-| `networkError(cause?)` | `GRAPHQL_NETWORK_ERROR` | 502 Bad Gateway | Sim | Endpoint GraphQL inalcançável |
-| `unauthorized()` | `GRAPHQL_UNAUTHORIZED` | 401 Unauthorized | Não | `getAuthHeaders()` falhou ou servidor retornou `UNAUTHENTICATED` |
+| `networkError(cause?)` | `GRAPHQL_NETWORK_ERROR` | 502 Bad Gateway | Sim | Endpoint GraphQL inalcançável, erro 5xx sem `errors` ou `validateEndpointDns()` retornou `false` |
+| `unauthorized(cause?)` | `GRAPHQL_UNAUTHORIZED` | 401 Unauthorized | Não | `getAuthHeaders()` falhou (erro original em `error.cause`) ou servidor retornou `UNAUTHENTICATED` |
 | `timeout(operationName)` | `GRAPHQL_TIMEOUT` | 504 Gateway Timeout | Sim | Timeout atingido |
 | `invalidResponse(operationName)` | `GRAPHQL_INVALID_RESPONSE` | 502 Bad Gateway | Não | Resposta sem `data` e sem `errors` |
-| `unsafeQuery()` | `GRAPHQL_UNSAFE_QUERY` | 400 Bad Request | Não | Introspection query detectada ou endpoint inseguro |
+| `invalidParams(detail)` | `GRAPHQL_INVALID_PARAMS` | 400 Bad Request | Não | `timeout` fora da faixa ou variables aninhadas demais |
+| `unsafeQuery()` | `GRAPHQL_UNSAFE_QUERY` | 400 Bad Request | Não | Introspection query detectada |
 
 O campo `retriable` indica se a operação pode ser tentada novamente. `networkError` e `timeout` são retriáveis por padrão.
 
 Quando `queryFailed` ou `mutationFailed` são usados, os erros GraphQL originais ficam acessíveis via `graphqlErrors` (non-enumerable):
 
 ```typescript
+import { ExceptionGraphQL } from "@tyforge/graphql";
 import { isFailure } from "tyforge/result";
 
+const client = new PaymentGraphQLClient();
 const result = await client.createCharge(5000, "Pedido #123");
 
-if (isFailure(result)) {
+if (isFailure(result) && result.error instanceof ExceptionGraphQL) {
   const error = result.error;
   // error.status          → 502
   // error.code            → "GRAPHQL_MUTATION_FAILED"
@@ -257,18 +295,23 @@ A operação retorna `ExceptionGraphQL.unauthorized()` com status `401` em vez d
 
 ## Extração automática de operationName
 
-O `operationName` é extraído automaticamente do document GraphQL via regex quando não fornecido explicitamente nas opções:
+O `operationName` é extraído automaticamente do document GraphQL via regex quando não fornecido explicitamente no DTO. Ele identifica a operação nas exceções:
 
 ```typescript
 // operationName extraído automaticamente: "GetUsers"
-this.query(`query GetUsers { users { id name } }`);
+DtoGraphQLRequest.create({ query: `query GetUsers { users { id name } }` });
 
 // operationName extraído automaticamente: "CreateUser"
-this.mutation(`mutation CreateUser($name: String!) { createUser(name: $name) { id } }`);
+DtoGraphQLRequest.create({
+  query: `mutation CreateUser($name: String!) { createUser(name: $name) { id } }`,
+  variables: { name: "Maria" },
+});
 
-// operationName fornecido explicitamente nas opções
-this.query(`{ users { id } }`, undefined, { operationName: "AnonymousQuery" });
+// operationName fornecido explicitamente
+DtoGraphQLRequest.create({ query: `{ users { id } }`, operationName: "AnonymousQuery" });
 ```
+
+Sem nome no document e sem `operationName`, o valor é `"Anonymous"`. O `operationName` do DTO não é enviado ao servidor: a requisição leva o nome escrito no document.
 
 ## Integração com Result pattern
 
@@ -277,6 +320,7 @@ Toda operação GraphQL retorna `Result` — o código consumidor nunca precisa 
 ```typescript
 import { isSuccess, isFailure } from "tyforge/result";
 
+const client = new PaymentGraphQLClient();
 const result = await client.createCharge(5000, "Pedido #123");
 
 if (isSuccess(result)) {
@@ -294,36 +338,40 @@ if (isFailure(result)) {
 
 ## Pontos de extensão
 
-A classe `ServiceGraphQL` foi projetada para ser estendida. Além de `endpoint` e `getAuthHeaders()`, o código consumidor pode:
+A classe `ServiceGraphQL` foi projetada para ser estendida. Além de `_classInfo`, `endpoint` e `getAuthHeaders()`, o código consumidor pode:
 
 - Adicionar métodos tipados para cada operação (queries e mutations)
 - Combinar com `IRetryPolicy` e `ICircuitBreaker` da camada de infraestrutura
 - Criar wrappers com retry automático baseado no campo `retriable`
 
 ```typescript
+import { DtoGraphQLRequest, ServiceGraphQL } from "@tyforge/graphql";
+import { isFailure, isSuccess, ok } from "tyforge/result";
+import { FString, FUrlOrigin } from "tyforge/type-fields";
+import type { TGraphQLResult } from "@tyforge/graphql";
+
 class ResilientGraphQLClient extends ServiceGraphQL {
-  readonly endpoint = "https://api.example.com/graphql";
+  protected readonly _classInfo = { name: "ResilientGraphQLClient", version: "1.0.0", description: "GraphQL client with retry" };
+  readonly endpoint = FUrlOrigin.createOrThrow("https://api.example.com/graphql");
 
   protected async getAuthHeaders() {
-    return ok({ "X-Api-Key": "secret" });
+    return ok({ "X-Api-Key": FString.createOrThrow("secret") });
   }
 
   async getUsers(): TGraphQLResult<unknown> {
-    let lastResult = await this.query(
-      `query GetUsers { users { id name email } }`,
-      undefined,
-      { authenticated: true },
-    );
+    const dto = DtoGraphQLRequest.create({
+      query: `query GetUsers { users { id name email } }`,
+      authenticated: true,
+    });
+    if (isFailure(dto)) return dto;
+
+    let lastResult = await this.query(dto.value);
 
     // Retry se retriable
     for (let attempt = 0; attempt < 2; attempt++) {
       if (isSuccess(lastResult)) return lastResult;
       if (!lastResult.error.retriable) return lastResult;
-      lastResult = await this.query(
-        `query GetUsers { users { id name email } }`,
-        undefined,
-        { authenticated: true },
-      );
+      lastResult = await this.query(dto.value);
     }
     return lastResult;
   }

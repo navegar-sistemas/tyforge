@@ -10,11 +10,11 @@ Referência completa de todas as funções do módulo Result. O pattern Result e
 ## Tipos Fundamentais
 
 ```typescript
-type Result<T, E = string> = Success<T> | Failure<E>;
+type Result<T, E = string> = ISuccess<T> | IFailure<E>;
 type ResultPromise<T, E> = Promise<Result<T, E>>;
 ```
 
-`Success<T>` possui `{ success: true; value: T }` e `Failure<E>` possui `{ success: false; error: E }`.
+`ISuccess<T>` possui `{ success: true; value: T }` e `IFailure<E>` possui `{ success: false; error: E }`. As duas interfaces são internas: o pacote exporta apenas `Result` e `ResultPromise`.
 
 ---
 
@@ -53,13 +53,13 @@ function err<E>(error: E): Result<never, E>
 **Exemplo:**
 
 ```typescript
-import { err } from 'tyforge';
+import { err, ExceptionValidation } from 'tyforge';
 
 const falha = err('Campo obrigatório ausente');
 // falha: { success: false, error: 'Campo obrigatório ausente' }
 
-const excecao = err(new ExceptionValidation('email', 'E-mail inválido'));
-// falha tipada com a exceção
+const excecao = err(ExceptionValidation.create('email', 'E-mail inválido'));
+// excecao: falha tipada com a exceção
 ```
 
 ---
@@ -75,7 +75,8 @@ const OK_TRUE: Result<true, never>
 **Exemplo:**
 
 ```typescript
-import { OK_TRUE } from 'tyforge';
+import { err, OK_TRUE } from 'tyforge';
+import type { Result } from 'tyforge';
 
 function validarAtivo(ativo: boolean): Result<true, string> {
   if (!ativo) return err('Usuário inativo');
@@ -85,20 +86,41 @@ function validarAtivo(ativo: boolean): Result<true, string> {
 
 ---
 
-## Type Guards
+### `OK_FALSE`
 
-### `isSuccess`
-
-Type guard que verifica se o Result é um sucesso. Após a verificação, o TypeScript estreita o tipo para `Success<T>`, permitindo acessar `.value` com segurança.
+Singleton imutável (`Object.freeze`) que representa um sucesso com valor `false`. Não é uma falha: serve para operações que terminam bem e respondem "não", como uma verificação de existência.
 
 ```typescript
-function isSuccess<T, E>(result: Result<T, E>): result is Success<T>
+const OK_FALSE: Result<false, never>
 ```
 
 **Exemplo:**
 
 ```typescript
-import { ok, err, isSuccess } from 'tyforge';
+import { OK_FALSE, OK_TRUE } from 'tyforge';
+import type { Result } from 'tyforge';
+
+function emailCadastrado(emails: Set<string>, email: string): Result<boolean, string> {
+  return emails.has(email) ? OK_TRUE : OK_FALSE;
+}
+```
+
+---
+
+## Type Guards
+
+### `isSuccess`
+
+Type guard que verifica se o Result é um sucesso. Após a verificação, o TypeScript estreita o tipo para `ISuccess<T>`, permitindo acessar `.value` com segurança.
+
+```typescript
+function isSuccess<T, E>(result: Result<T, E>): result is ISuccess<T>
+```
+
+**Exemplo:**
+
+```typescript
+import { ok, isSuccess } from 'tyforge';
 
 const resultado = ok('João');
 
@@ -111,10 +133,10 @@ if (isSuccess(resultado)) {
 
 ### `isFailure`
 
-Type guard que verifica se o Result é uma falha. Após a verificação, o TypeScript estreita o tipo para `Failure<E>`, permitindo acessar `.error` com segurança.
+Type guard que verifica se o Result é uma falha. Após a verificação, o TypeScript estreita o tipo para `IFailure<E>`, permitindo acessar `.error` com segurança.
 
 ```typescript
-function isFailure<T, E>(result: Result<T, E>): result is Failure<E>
+function isFailure<T, E>(result: Result<T, E>): result is IFailure<E>
 ```
 
 **Exemplo:**
@@ -172,6 +194,7 @@ function flatMap<T, U, E>(
 
 ```typescript
 import { ok, err, flatMap } from 'tyforge';
+import type { Result } from 'tyforge';
 
 function parsearIdade(valor: string): Result<number, string> {
   const num = Number(valor);
@@ -249,10 +272,10 @@ import { ok, err, match } from 'tyforge';
 const resultado = ok(42);
 
 const resposta = match(resultado, {
-  success: (valor) => ({ ok: true, data: valor }),
-  failure: (erro) => ({ ok: false, mensagem: erro }),
+  success: (valor) => ({ status: 200, body: valor }),
+  failure: (erro) => ({ status: 400, body: erro }),
 });
-// resposta: { ok: true, data: 42 }
+// resposta: { status: 200, body: 42 }
 
 const falha = err('timeout');
 const respostaFalha = match(falha, {
@@ -291,7 +314,7 @@ const nomeFallback = getOrElse(falha, 'Anônimo');
 // nomeFallback: 'Anônimo'
 
 // Com função lazy — útil quando o fallback é custoso
-const comLazy = getOrElse(falha, () => buscarNomePadrão());
+const comLazy = getOrElse(falha, () => `Anônimo-${Date.now()}`);
 ```
 
 ---
@@ -338,7 +361,7 @@ function all<T, E>(results: Result<T, E>[]): Result<T[], E>
 **Exemplo:**
 
 ```typescript
-import { ok, err, all, isSuccess } from 'tyforge';
+import { ok, err, all, isSuccess, FEmail } from 'tyforge';
 
 const resultados = [ok(1), ok(2), ok(3)];
 const combinado = all(resultados);
@@ -348,16 +371,36 @@ const comFalha = [ok(1), err('inválido'), ok(3)];
 const falha = all(comFalha);
 // falha: { success: false, error: 'inválido' } — para no segundo item
 
-// Uso prático: validar múltiplos campos
-const campos = [
-  FString.create(dados.nome, 'nome'),
-  FEmail.create(dados.email, 'email'),
-  FInt.create(dados.idade, 'idade'),
-];
-const validação = all(campos);
+// Uso prático: validar uma lista de valores do mesmo tipo
+const emails = ['maria@exemplo.com', 'joao@exemplo.com'];
+const validação = all(emails.map((email) => FEmail.create(email)));
 if (isSuccess(validação)) {
-  const [nome, email, idade] = validação.value;
+  const [primeiro, segundo] = validação.value; // FEmail[]
 }
+```
+
+Todos os itens têm o mesmo tipo de valor. Para validar campos de tipos diferentes, use um [schema](/guia/schema/compile).
+
+---
+
+### `allSettled`
+
+Combina um array de Results sem parar na primeira falha. Se houver falhas, retorna um array com todos os erros; senão, retorna um array com todos os valores.
+
+```typescript
+function allSettled<T, E>(results: Result<T, E>[]): Result<T[], E[]>
+```
+
+**Exemplo:**
+
+```typescript
+import { ok, err, allSettled } from 'tyforge';
+
+const combinado = allSettled([ok(1), ok(2)]);
+// combinado: { success: true, value: [1, 2] }
+
+const comFalhas = allSettled([ok(1), err('inválido'), err('ausente')]);
+// comFalhas: { success: false, error: ['inválido', 'ausente'] }
 ```
 
 ---
@@ -385,12 +428,12 @@ const valor = await promessa; // 42
 try {
   await toPromise(err('operação falhou'));
 } catch (e) {
-  console.log(e.message); // 'operação falhou'
+  if (e instanceof Error) console.log(e.message); // 'operação falhou'
 }
 
 // Integração com async/await
 async function buscarUsuario(id: string): Promise<Usuario> {
-  const resultado = repositorio.findById(id);
+  const resultado = await repositorio.findById(id);
   return toPromise(resultado); // converte Result para Promise
 }
 ```
