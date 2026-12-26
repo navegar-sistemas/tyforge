@@ -1,6 +1,6 @@
 {
   "name": "@tyforge/guard",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Static analysis for TyForge conventions, architecture rules, and DSL enforcement",
   "type": "module",
   "main": "dist/index.js",
@@ -14,14 +14,15 @@
   "devDependencies": {
     "@types/node": "25.5.0",
     "tsdown": "0.22.0",
-    "tsx": "4.21.0",
+    "tsx": "4.23.16",
     "typescript": "6.0.2",
-    "tyforge": "^0.3.0"
+    "tyforge": "^0.4.0"
   },
   "scripts": {
     "build": "tsdown",
     "prepublishOnly": "npm run build",
     "typecheck": "tsc --noEmit",
+    "guard": "node dist/index.js",
     "test": "tsx --test src/__tests__/*.test.ts"
   },
   "files": [

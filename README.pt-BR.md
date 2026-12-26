@@ -180,7 +180,8 @@ type TUserProps = InferProps<typeof userSchema>;
 type TUserJson = InferJson<typeof userSchema>;
 
 class EventUserCreated extends DomainEvent<{ userId: string; email: string }> {
-  readonly queueName = "user-events";
+  protected readonly _classInfo = { name: "EventUserCreated", version: "1.0.0", description: "Evento de usuário criado" };
+  readonly queueName = FString.createOrThrow("user-events");
   static create(userId: string, email: string): EventUserCreated {
     return new EventUserCreated("user.created", { userId, email });
   }
@@ -222,13 +223,13 @@ const schema = {
   password: { type: FPassword, expose: "redacted" },
 } satisfies ISchema;
 
-// toJSON() ou toJSON(config, "public") — oculta private + redacted
-// => { name: "Maria" }
+// toJSON(), JSON.stringify() ou serialize("public") — oculta private + redacted
+// => { name: "Maria", email: "[REDACTED]", password: "[REDACTED]" }
 
-// toJSON(config, "private") — mostra private, oculta redacted
-// => { name: "Maria", email: "maria@email.com" }
+// serialize("private") — mostra private, oculta redacted
+// => { name: "Maria", email: "maria@email.com", password: "[REDACTED]" }
 
-// toJSON(config, "redacted") — mostra tudo
+// serialize("redacted") — mostra tudo
 // => { name: "Maria", email: "maria@email.com", password: "S3cur3!Pass" }
 ```
 

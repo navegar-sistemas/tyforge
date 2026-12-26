@@ -14,7 +14,7 @@ O TyForge fornece blocos de construção para Domain-Driven Design (DDD) com sup
 <MermaidDiagram chart={`
 graph TD
   Class["Class<br/><i>_classInfo: name, version, description</i>"]
-  CDM["ClassDomainModels&lt;TProps, TPropsJson&gt;<br/><i>toJSON(), toPrimitives(), deepUnwrap()</i>"]
+  CDM["ClassDomainModels&lt;TProps, TPropsJson&gt;<br/><i>toJSON(), serialize(), toPrimitives(), deepUnwrap()</i>"]
   Entity["Entity&lt;TProps, TPropsJson&gt;<br/><i>id?: FId, equals por identidade</i>"]
   VO["ValueObject&lt;TProps, TPropsJson&gt;<br/><i>equals por estrutura (JSON.stringify)</i>"]
   Aggregate["Aggregate&lt;TProps, TPropsJson&gt;<br/><i>domain events</i>"]
@@ -49,44 +49,56 @@ type TClassInfo = {
 
 Classe intermediária que adiciona os métodos de serialização:
 
-### `toJSON(config?)`
+### `toJSON()` e `serialize(exposeLevel, config?)`
 
-Converte todas as propriedades da instância para seus valores primitivos. TypeFields são automaticamente desembrulhados via `getValue()`. Objetos aninhados com `toJSON()` são recursivamente convertidos.
+Os dois convertem todas as propriedades da instância para seus valores primitivos. TypeFields são automaticamente desembrulhados via `getValue()`, e domain models aninhados são convertidos recursivamente.
+
+- `toJSON()` — sempre público, sem parâmetros. É o que o `JSON.stringify()` chama
+- `serialize(exposeLevel, config?)` — quem chama escolhe o nível
 
 ```typescript
 const json = entidade.toJSON();
-// Todas as propriedades TypeField são convertidas para primitivos
+// Saída pública: campos private e redacted ficam como "[REDACTED]"
+
+const row = entidade.serialize("redacted");
+// Todos os campos, para gravar no banco
 
 // Com configuração de data
-const jsonDateStr = entidade.toJSON({ date: "string" });
-// Campos FDate são serializados como string no formato específico
+const jsonDate = entidade.serialize("public", { date: "date" });
+// Campos FDate retornam o objeto Date nativo
 ```
 
-**Configuração de data:**
+O `exposeLevel` é obrigatório em `serialize()`: quem chama decide se a saída é para o usuário final (`"public"`) ou para o banco (`"redacted"`, com todos os campos). Veja [Exposição e redação de campos](#exposição-e-redação-de-campos).
+
+**Configuração de data** (opcional):
 - `{ date: "string" }` (padrão) — campos `FDate` são convertidos via `toString()` no formato da subclasse
 - `{ date: "date" }` — campos `FDate` retornam o objeto `Date` nativo
 
-### `toPrimitives<TInput, TOutput>(input)`
+### `toPrimitives<TInput, TOutput>(input, exposeLevel)`
 
-Método estático utilitário para converter qualquer objeto com TypeFields para primitivos:
+Método estático utilitário para converter qualquer objeto com TypeFields para primitivos. O `exposeLevel`, também obrigatório, vale para os domain models aninhados:
 
 ```typescript
-const primitivos = ClassDomainModels.toPrimitives<TProps, TPropsJson>(props);
+const primitivos = ClassDomainModels.toPrimitives<TProps, TPropsJson>(
+  props,
+  "redacted",
+);
 ```
 
-### `deepUnwrap(input, config?)`
+### `deepUnwrap(input, exposeLevel, config?)`
 
 Método privado que realiza o unwrap recursivo:
-1. Arrays — cada item é processado recursivamente
-2. Objetos com `toJSON()` — delegam para seu próprio `toJSON()`
-3. Objetos com `getValue()` (TypeFields) — retornam o valor primitivo
-4. Campos `FDate` com `config.date === "string"` — retornam `toString()`
-5. Campos `undefined` — são omitidos do resultado
-6. Outros valores — retornados sem modificação
+1. Objetos com `getValue()` (TypeFields) — retornam o valor primitivo; um `FDate` com `config.date === "string"` retorna `toString()`
+2. Domain models — delegam para o próprio `serialize()`, com o mesmo `exposeLevel` e `config`; os demais objetos com `toJSON()`, para o próprio `toJSON()`
+3. Arrays — cada item é processado recursivamente
+4. Objetos simples — cada campo é processado; campos `undefined` são omitidos
+5. Outros valores — retornados sem modificação
+
+O mesmo objeto pode aparecer em mais de um campo: ele é serializado em todos. Só uma referência circular (um objeto, array ou domain model que contém a si mesmo) vira `undefined`.
 
 ## Exposição e redação de campos
 
-O `toJSON()` suporta controle de visibilidade por campo via a propriedade `expose` do schema. Isso permite omitir ou redactar campos sensíveis na serialização, sem necessidade de lógica manual.
+A serialização suporta controle de visibilidade por campo via a propriedade `expose` do schema. Isso permite omitir ou redactar campos sensíveis na serialização, sem necessidade de lógica manual.
 
 ### Configuração no schema
 
@@ -113,22 +125,31 @@ const userSchema = {
 
 A hierarquia segue a ordem: `public` < `private` < `redacted`. Um campo só é incluído no JSON se seu nível de visibilidade for **menor ou igual** ao nível solicitado.
 
-### Uso do `toJSON` com exposeLevel
+### Uso do `serialize` com exposeLevel
 
-O método `toJSON` aceita um segundo parâmetro opcional `exposeLevel`:
+O método `serialize` exige o `exposeLevel` como primeiro parâmetro:
 
 ```typescript
 // Serialização pública — campos private e redacted ficam como "[REDACTED]"
-const publicJson = entity.toJSON({ date: "string" }, "public");
+// Igual a entity.toJSON()
+const publicJson = entity.serialize("public", { date: "string" });
 
 // Serialização privada — campos redacted ficam como "[REDACTED]"
-const privateJson = entity.toJSON({ date: "string" }, "private");
+const privateJson = entity.serialize("private", { date: "string" });
 
 // Serialização completa — todos os campos visíveis
-const fullJson = entity.toJSON({ date: "string" }, "redacted");
+const fullJson = entity.serialize("redacted", { date: "string" });
 ```
 
-Se `exposeLevel` não for informado, o padrão é `"public"`.
+Não há nível padrão: em TypeScript, chamar `serialize()` sem o nível é erro de compilação.
+
+O nível vale para a árvore inteira: domain models aninhados recebem o mesmo `exposeLevel`, e o `expose` declarado em schemas aninhados (objeto inline, `{ type: {...} }` e arrays) também é aplicado. Um nível desconhecido, possível só em JavaScript puro, vale como `"public"`.
+
+:::warning Persistência
+Para gravar no banco, use `serialize("redacted")`. Os outros níveis gravariam `"[REDACTED]"` no lugar dos campos protegidos.
+:::
+
+O `JSON.stringify()` usa sempre a saída pública, com as datas no formato de cada TypeField, esteja o domain model na raiz ou dentro de outro objeto ou array.
 
 ### Campo `_schema`
 
@@ -141,7 +162,7 @@ class User extends Aggregate<TUserProps, TUserJson> {
 }
 ```
 
-Se `_schema` não estiver definido, o `toJSON()` inclui todos os campos sem redação.
+Se `_schema` não estiver definido, `toJSON()` e `serialize()` incluem todos os campos sem redação.
 
 ### Função `getVisibilityLevel`
 

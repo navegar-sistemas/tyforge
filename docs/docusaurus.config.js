@@ -12,7 +12,6 @@ const config = {
   organizationName: "Navegar Sistemas",
   projectName: "tyforge",
   onBrokenLinks: "warn",
-  onBrokenMarkdownLinks: "warn",
   customFields: {
     appVersion: "0.1.1",
   },
@@ -52,6 +51,9 @@ const config = {
   ],
   markdown: {
     mermaid: true,
+    hooks: {
+      onBrokenMarkdownLinks: "warn",
+    },
   },
   themes: ["@docusaurus/theme-mermaid"],
   themeConfig: {

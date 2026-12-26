@@ -57,6 +57,7 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
+      timeZone: "UTC",
     });
   }
 }
@@ -197,11 +198,10 @@ export class FDateISODate extends FDate {
     return OK_TRUE;
   }
 
-  protected formatValue = (date: Date): string => {
-    const result = ToolFormattingDateISO8601.formatDate(date);
-    if (!result.success) throw result.error;
-    return result.value;
-  };
+  // The value is UTC midnight; ToolFormattingDateISO8601.formatDate shifts to
+  // UTC-3 and would return the previous day.
+  protected formatValue = (date: Date): string =>
+    date.toISOString().slice(0, 10);
 
   static create<T = string | Date>(
     raw: T,
@@ -416,7 +416,7 @@ export class FDateISOCompact extends FDate {
 }
 
 // ============================================================================
-// ISO8601 compact with T (YYYYMMDDTHH:mm:ss)
+// ISO8601 compact with T (YYYYMMDDTHHmmss)
 // ============================================================================
 export class FDateTimeISOCompact extends FDate {
   override readonly typeInference = "FDateTimeISOCompact";

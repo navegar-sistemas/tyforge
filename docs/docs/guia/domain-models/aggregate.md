@@ -45,14 +45,14 @@ Classe abstrata que representa um evento de dominio:
 
 ```typescript
 abstract class DomainEvent<TPayload = Record<string, unknown>> {
-  readonly id: string;            // UUID v7 (gerado automaticamente)
-  readonly eventName: string;     // Nome do evento
-  readonly payload: TPayload;     // Dados do evento
-  readonly occurredAt: Date;      // Momento da ocorrencia
-  readonly version: string;       // "1.0.0"
-  abstract readonly queueName: TQueueName; // Fila de destino
+  readonly id: FId;                         // UUID v7 (gerado automaticamente)
+  readonly eventName: FString;              // Nome do evento
+  readonly payload: TPayload;               // Dados do evento
+  readonly occurredAt: FDateTimeISOZMillis; // Momento da ocorrencia
+  readonly version: FString;                // "1.0.0"
+  abstract readonly queueName: FString;     // Fila de destino
 
-  constructor(eventName: string, payload: TPayload, occurredAt?: Date);
+  protected constructor(eventName: string, payload: TPayload, occurredAt?: Date);
 
   toJSON(): {
     id: string;
@@ -67,7 +67,7 @@ abstract class DomainEvent<TPayload = Record<string, unknown>> {
 
 **Campos:**
 - `id` — UUID v7 gerado automaticamente, garante unicidade e ordenacao temporal
-- `eventName` — nome descritivo do evento (ex.: `"PedidoCriado"`)
+- `eventName` — nome descritivo do evento (ex.: `"pedido.criado"`)
 - `payload` — dados arbitrarios tipados pelo generico `TPayload`
 - `occurredAt` — timestamp do evento (padrao: `new Date()`)
 - `version` — versao do schema do evento, fixo em `"1.0.0"`
@@ -86,7 +86,8 @@ interface TEventPedidoCriadoPayload extends Record<string, unknown> {
 }
 
 class EventPedidoCriado extends DomainEvent<TEventPedidoCriadoPayload> {
-  readonly queueName = "pedidos.criado";
+  protected readonly _classInfo = { name: "EventPedidoCriado", version: "1.0.0", description: "Evento de pedido criado" };
+  readonly queueName = FString.createOrThrow("pedidos.criado");
 
   static create(payload: TEventPedidoCriadoPayload): EventPedidoCriado {
     return new EventPedidoCriado("pedido.criado", payload);
@@ -149,11 +150,11 @@ const pedido = Pedido.criar({
 // Acessar eventos pendentes
 const eventos = pedido.getDomainEvents();
 console.log(eventos.length); // 1
-console.log(eventos[0].eventName); // "PedidoCriado"
+console.log(eventos[0].eventName.getValue()); // "pedido.criado"
 console.log(eventos[0].toJSON());
 // {
 //   id: "uuid-v7",
-//   eventName: "PedidoCriado",
+//   eventName: "pedido.criado",
 //   payload: { pedidoId: "...", clienteNome: "Maria Silva", total: 15000 },
 //   occurredAt: "2024-01-15T10:30:00.000Z",
 //   version: "1.0.0",

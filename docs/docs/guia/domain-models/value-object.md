@@ -20,19 +20,22 @@ abstract class ValueObject<TProps, TPropsJson> extends ClassDomainModels<
 
 ## Comparacao estrutural
 
-O metodo `equals()` compara Value Objects serializando ambos para JSON e comparando as strings resultantes:
+O metodo `equals()` compara Value Objects serializando ambos para JSON, no nível `"redacted"` (todos os campos visíveis), e comparando as strings resultantes:
 
 ```typescript
 equals(input: ClassDomainModels<TProps, TPropsJson>): boolean {
   if (!input || input.constructor !== this.constructor) return false;
-  return JSON.stringify(this.toJSON()) === JSON.stringify(input.toJSON());
+  return (
+    JSON.stringify(this.serialize("redacted")) ===
+    JSON.stringify(input.serialize("redacted"))
+  );
 }
 ```
 
 **Regras:**
 - Retorna `false` se `input` for nulo/undefined
 - Retorna `false` se os construtores forem diferentes
-- Compara a representacao JSON completa dos dois objetos
+- Compara a representacao JSON completa dos dois objetos, inclusive campos `private` e `redacted`
 - Todos os TypeFields sao desembrulhados para primitivos antes da comparacao
 
 ## Quando usar Value Object vs Entity

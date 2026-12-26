@@ -23,7 +23,7 @@ class MapperUser implements IMapper<User, TUserJson> {
   }
 
   toPersistence(domain: User): Result<TUserJson, Exceptions> {
-    return ok(domain.toJSON());
+    return ok(domain.serialize("redacted"));
   }
 
   toPersistenceMany(domains: User[]): Result<TUserJson[], Exceptions> {

@@ -5,7 +5,7 @@ sidebar_position: 10
 
 # Segurança do Framework
 
-Esta página documenta as medidas de hardening de segurança implementadas na infraestrutura do TyForge — schema builder, batch processing, ferramentas internas e build pipeline. Para segurança de TypeFields específicos (autenticação, criptografia, tokens), consulte [Type Fields — Segurança](/docs/guia/type-fields/seguranca).
+Esta página documenta as medidas de hardening de segurança implementadas na infraestrutura do TyForge — schema builder, batch processing, ferramentas internas e build pipeline. Para segurança de TypeFields específicos (autenticação, criptografia, tokens), consulte [Type Fields — Segurança](/guia/type-fields/seguranca).
 
 ## Prototype pollution
 
@@ -269,11 +269,11 @@ const schema = {
 } satisfies ISchema;
 ```
 
-O método `toJSON()` do domain model respeita o nível de exposição:
+O `toJSON()`, usado pelo `JSON.stringify()`, é sempre público. Para outro nível, use `serialize(exposeLevel, config?)`, em que o nível é obrigatório:
 
 | Nível | Comportamento |
 |-------|---------------|
-| `"public"` (default) | Oculta campos `private` e `redacted` |
+| `"public"` | Oculta campos `private` e `redacted` |
 | `"private"` | Oculta apenas campos `redacted` |
 | `"redacted"` | Exibe todos os campos |
 

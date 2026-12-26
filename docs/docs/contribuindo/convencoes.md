@@ -15,7 +15,7 @@ Todos os identificadores públicos devem seguir o sistema de prefixos abaixo. O 
 |---------|-----|---------|
 | `F` | TypeFields (Value Objects validadores) | `FString`, `FEmail`, `FId`, `FMoney` |
 | `T` | Types (type aliases) | `TUserProps`, `TUserJson`, `TFloat` |
-| `I` | Interfaces | `ISchema`, `IMapper`, `IRepositoryBase` |
+| `I` | Interfaces | `ISchema`, `IMapper`, `IPaginationParams` |
 | `O` | Objetos const enum (`as const`) | `OAppStatus`, `OHttpStatus`, `OGender` |
 | `E` | Pure const enums (TS `const enum`) | `EFieldKind` |
 | `Dto` | DTOs genéricos | `DtoCreateUser` |
@@ -203,13 +203,13 @@ const schema = {
 } satisfies ISchema;
 ```
 
-Controle de visibilidade via `toJSON(config?, exposeLevel?)`:
+O `toJSON()` é sempre público. Outros níveis exigem `serialize(exposeLevel, config?)`, com o nível obrigatório:
 
 | Chamada | Comportamento |
 |---------|---------------|
-| `toJSON()` ou `toJSON(config, "public")` | Redacta campos `private` e `redacted` |
-| `toJSON(config, "private")` | Redacta apenas campos `redacted` |
-| `toJSON(config, "redacted")` | Exibe todos os campos |
+| `toJSON()` ou `serialize("public")` | Redacta campos `private` e `redacted` |
+| `serialize("private")` | Redacta apenas campos `redacted` |
+| `serialize("redacted")` | Exibe todos os campos |
 
 ## Qualidade obrigatória
 

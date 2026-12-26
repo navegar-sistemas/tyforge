@@ -232,7 +232,7 @@ describe("SchemaBuilder + Aggregate", () => {
     const result = User.create({ name: "Ana", email: "ana@test.com" });
     assertSuccess(result);
     const json = result.value.toJSON();
-    assert.equal(json.age, undefined);
+    assert.equal("age" in json, false);
   });
 });
 
@@ -380,7 +380,7 @@ class SecureUser
 }
 
 describe("toJSON with expose levels", () => {
-  it("default (public) redacts private and redacted fields", () => {
+  it("public level redacts private and redacted fields", () => {
     const result = SecureUser.create({
       name: "Ana",
       email: "ana@test.com",
@@ -400,7 +400,7 @@ describe("toJSON with expose levels", () => {
       password: "Str0ng!Pass",
     });
     assertSuccess(result);
-    const json = result.value.toJSON(undefined, "private");
+    const json = result.value.serialize("private");
     assert.equal(json.name, "Ana");
     assert.equal(json.email, "ana@test.com");
     assert.equal(json.password, "[REDACTED]");
@@ -413,7 +413,7 @@ describe("toJSON with expose levels", () => {
       password: "Str0ng!Pass",
     });
     assertSuccess(result);
-    const json = result.value.toJSON(undefined, "redacted");
+    const json = result.value.serialize("redacted");
     assert.equal(json.name, "Ana");
     assert.equal(json.email, "ana@test.com");
     assert.equal(json.password, "Str0ng!Pass");
@@ -451,7 +451,7 @@ describe("toJSON with expose levels", () => {
       password: "Str0ng!Pass",
     });
     assertSuccess(result);
-    const json = result.value.toJSON({ date: "string" }, "public");
+    const json = result.value.serialize("public", { date: "string" });
     assert.equal(json.name, "Ana");
     assert.equal(json.email, "[REDACTED]");
     assert.equal(json.password, "[REDACTED]");

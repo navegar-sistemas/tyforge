@@ -94,7 +94,7 @@ export class DtoCreateOrder extends DtoReq<TDtoCreateOrderFullProps, TDtoCreateO
   }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
   console.log("=== DTOs ===\n");
 
   const addressDto = DtoCreateAddress.create({ street: "Rua X", city: "SP", number: 123 });

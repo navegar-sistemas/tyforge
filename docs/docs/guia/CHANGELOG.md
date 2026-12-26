@@ -10,6 +10,48 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-22
+
+> **Atenção ao atualizar**
+>
+> - **`toJSON()` é sempre público:** ele não recebe mais parâmetros. Para escolher o nível, use o método novo `serialize(exposeLevel, config?)`: `toJSON(config, "redacted")` vira `serialize("redacted", config)`. Use `serialize("redacted")` para gravar no banco. Em `toPrimitives(input, exposeLevel)` o nível passa a ser obrigatório.
+> - **Persistência em JavaScript puro:** sem o compilador, `toJSON(config, "redacted")` ignora os parâmetros e passa a gravar `"[REDACTED]"` nos campos protegidos. Troque por `serialize("redacted")`.
+> - **Override de `toJSON()`:** um domain model aninhado passa a ser lido por `serialize()`. Quem sobrescreve `toJSON()` deve sobrescrever `serialize()`.
+> - **`equals()`:** value objects e DTOs que diferem só em campos `private` ou `redacted` deixam de ser iguais.
+> - **Datas compactas:** `FDateTimeISOCompact` e `FDateTimeISOFullCompact` são lidas em UTC-3. Em servidores com outro fuso, a mesma string passa a representar outro instante.
+> - **Dados já gravados:** esta versão não corrige dias ou horas perdidos em regravações anteriores de `FDateISODate` e `FDateTimeISOFullCompact`.
+
+### Added
+- `serialize(exposeLevel, config?)` em todos os domain models: serializa no nível escolhido (`"public"`, `"private"` ou `"redacted"`), que é obrigatório
+
+### Security
+- `toJSON()`: `expose` declarado em schemas aninhados (objeto inline, `{ type: {...} }` e arrays) era ignorado e o valor saía em texto puro na saída pública. Agora é redigido
+- Um `exposeLevel` desconhecido em runtime mostrava todos os campos. Agora vale como `"public"`
+- `ValueObject.equals()` comparava a saída pública, então dois objetos com senhas diferentes eram iguais. Agora compara os valores reais
+- `semver` atualizado para `7.8.6` no lockfile para resolver [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) (moderate, build-time only)
+- `tsx` atualizado de `4.21.0` para `4.23.16` em todos os pacotes — traz `esbuild` corrigido para [GHSA-g7r4-m6w7-qqqr](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr) (low, build-time only)
+
+### Fixed
+- `toJSON()` e `toPrimitives()`: a mesma instância usada em mais de um campo virava `undefined` a partir da segunda ocorrência
+- `toJSON()`: o `exposeLevel` não era repassado aos domain models aninhados, que saíam sempre como `"public"`
+- `toJSON()` e `toPrimitives()`: referência circular entre domain models ou em arrays estourava a pilha. Agora vira `undefined`
+- `JSON.stringify()` de um domain model dentro de objeto ou array ignorava o formato das datas de cada TypeField
+- `FDateISODate`: `toString()` devolvia o dia anterior, perdendo um dia a cada ida e volta ao banco
+- `FDateISODate` e `FDateISOCompact`: `formatted()` podia mostrar o dia anterior em fusos a oeste de UTC
+- `FDateTimeISOCompact` e `FDateTimeISOFullCompact`: a leitura usava o fuso da máquina e a escrita, UTC-3. Agora as duas usam UTC-3
+- `FDateTimeISOCompact`: não conseguia ler a própria saída (`20260527T223015`). A entrada com separadores (`20260527T22:30:15`) continua aceita
+- Exemplos `05`, `06`, `07`, `10`, `11` e `14` paravam com erro ao serem executados
+- `examples/tsconfig.json` apontava para um `tsconfig.base.json` inexistente, e o typecheck dos exemplos falhava
+- `CheckLint` e CI: o `tyforge-guard` rodava na raiz do monorepo, onde não encontrava arquivos, e sempre passava. Agora roda em cada pacote, via `npm run guard`
+
+### Changed
+- **BREAKING:** `toJSON()` não recebe mais `config` nem `exposeLevel` e é sempre público; antes era `toJSON(config?, exposeLevel?)`. Em `toPrimitives(input, exposeLevel)` o nível é obrigatório
+- `peerDependencies` e `devDependencies` internas atualizadas para `tyforge@^0.4.0`
+- `TypeGuard.isRecord()` não cria mais uma exceção para responder `false`
+- Documentação e prompts: exemplos de persistência, domain events, DTOs, repositórios e datas corrigidos; links quebrados, diagrama e avisos de build resolvidos
+- Prompt: `usage-guide.md` — guia de uso do TyForge para IAs
+- `@tyforge/http` (`0.1.20`), `@tyforge/graphql` (`0.2.9`), `@tyforge/websocket` (`0.1.20`), `@tyforge/guard` (`0.1.15`): bump de versão para publicação
+
 ## [0.3.0] - 2026-05-27
 
 ### Added

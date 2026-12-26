@@ -1,6 +1,6 @@
 {
   "name": "tyforge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Type-safe schema validation, Result pattern, and DDD building blocks for TypeScript",
   "keywords": [
     "typescript",
@@ -96,6 +96,7 @@
     "build": "tsdown",
     "prepublishOnly": "npm run build",
     "typecheck": "tsc --noEmit",
+    "guard": "node ../guard/dist/index.js",
     "test": "tsx --test src/**/*.test.ts",
     "precommit": "tsx src/pre-commit/index.ts"
   },
@@ -105,7 +106,7 @@
   "devDependencies": {
     "@types/node": "25.5.0",
     "tsdown": "0.22.0",
-    "tsx": "4.21.0",
+    "tsx": "4.23.16",
     "typescript": "6.0.2"
   },
   "engines": {

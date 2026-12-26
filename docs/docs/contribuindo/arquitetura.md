@@ -20,7 +20,7 @@ graph TD
   Schema["Schema Builder<br/><i>depende de TypeFields, Result, Exceptions</i>"]
   DomainModels["Domain Models<br/><i>depende de TypeFields, Result</i>"]
   Application["Application<br/><i>UseCase, IMapper, CQRS e outros</i>"]
-  Infrastructure["Infrastructure<br/><i>IRepositoryBase, Paginated, IUnitOfWork e outros</i>"]
+  Infrastructure["Infrastructure<br/><i>IUnitOfWork, IOutbox, ServiceBase e outros</i>"]
 
   Result --> Exceptions
   Result --> Tools
@@ -108,7 +108,7 @@ src/
   schema/          — SchemaBuilder.compile() e tipos de inferência
   domain-models/   — Entity, ValueObject, Aggregate, Dto, DomainEvent
   application/     — UseCase, IMapper, CQRS
-  infrastructure/  — IRepositoryBase, Paginated, IUnitOfWork
+  infrastructure/  — IUnitOfWork, IOutbox, ServiceBase
   tools/           — TypeGuard, ToolObjectTransform, ToolCliParser, ToolFileDiscovery, ToolGit
   config/          — loadTyForgeConfig(), ITyForgeConfig
   lint/            — tyforge-lint CLI e regras
@@ -125,7 +125,7 @@ src/
 | `schema/` | `SchemaBuilder` com método `compile()`, tipos de inferência `InferJson` e `InferProps`, batch processing |
 | `domain-models/` | Classes base `Entity`, `ValueObject`, `Aggregate` (com domain events), `Dto` e `DomainEvent` |
 | `application/` | `UseCase` (recebe Dto, retorna domain model), `IMapper` (conversão Domain/Persistência), CQRS |
-| `infrastructure/` | `IRepositoryBase<T>` com `findAll(params?: IPaginationParams)`, `Paginated<T>`, `IUnitOfWork` |
+| `infrastructure/` | `IUnitOfWork`, `IOutbox`, `ServiceBase`. O contrato de repositório é o `RepositoryCrud<T>`, em `domain-models/`, com `findAll(params?: IPaginationParams)` retornando `Paginated<T>` |
 | `tools/` | Utilitários: `TypeGuard` (verificações de tipo), `ToolObjectTransform` (flatten/unflatten de objetos), `ToolCliParser` (parsing de argumentos CLI), `ToolFileDiscovery` (busca de arquivos por extensão), `ToolGit` (operações git) |
 | `config/` | Sistema de configuração global: `loadTyForgeConfig()`, `ITyForgeConfig`, `tyforge.config.json` |
 | `lint/` | Linter de padrões: `tyforge-lint` CLI, `RuleRegistry`, regras de verificação, reporters |

@@ -14,10 +14,10 @@ O TyForge utiliza o sistema de tipos do TypeScript para inferir automaticamente 
 <MermaidDiagram chart={`
 sequenceDiagram
   participant J as JSON Input
-  participant I as InferJson&lt;T&gt;
+  participant I as InferJson#lt;T#gt;
   participant C as SchemaBuilder.compile()
   participant V as Validação
-  participant P as InferProps&lt;T&gt;
+  participant P as InferProps#lt;T#gt;
 
   J->>I: Dados brutos tipados
   I->>C: Schema + JSON tipado

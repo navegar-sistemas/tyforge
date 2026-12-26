@@ -216,7 +216,7 @@ export class MapperInstitution
   toPersistence(
     domain: Bank,
   ): Result<TInstitutionJson, Exceptions> {
-    return ok(domain.toJSON());
+    return ok(domain.serialize("redacted"));
   }
 
   toPersistenceMany(

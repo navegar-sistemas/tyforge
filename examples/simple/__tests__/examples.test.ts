@@ -703,7 +703,7 @@ describe("14 — Repository + Paginação", () => {
       return paginated;
     }
     async create(entity: TestUser): ResultPromise<TestUser, Exceptions> {
-      const json = entity.toJSON();
+      const json = entity.serialize("redacted");
       if (!json.id) return err(ExceptionBusiness.invalidBusinessRule("sem id"));
       if (this.storage.has(json.id)) return err(ExceptionBusiness.duplicateEntry("id"));
       this.storage.set(json.id, json);
@@ -719,7 +719,7 @@ describe("14 — Repository + Paginação", () => {
       return ok(created);
     }
     async update(entity: TestUser): ResultPromise<TestUser, Exceptions> {
-      const json = entity.toJSON();
+      const json = entity.serialize("redacted");
       if (!json.id || !this.storage.has(json.id)) return err(ExceptionBusiness.notFound("User"));
       this.storage.set(json.id, json);
       return ok(entity);

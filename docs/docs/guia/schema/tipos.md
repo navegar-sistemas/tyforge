@@ -52,7 +52,7 @@ O `OExposeLevel` é um objeto `as const` que segue a convenção de prefixo `O` 
 
 ### getVisibilityLevel
 
-Função utilitária que converte um `TExposeLevel` para um valor numérico, usada internamente pelo `toJSON()` para decidir quais campos incluir:
+Função utilitária que converte um `TExposeLevel` para um valor numérico, usada internamente pelo `serialize()` para decidir quais campos incluir:
 
 ```typescript
 function getVisibilityLevel(expose: TExposeLevel | undefined): number
@@ -64,7 +64,7 @@ function getVisibilityLevel(expose: TExposeLevel | undefined): number
 | `"private"` | 2 |
 | `"redacted"` | 3 |
 
-Um campo é incluído no JSON se seu `getVisibilityLevel(campo.expose)` for **menor ou igual** ao `getVisibilityLevel(exposeLevel)` solicitado no `toJSON()`. Campos que excedem o nível solicitado são substituídos por `"[REDACTED]"`.
+Um campo é incluído no JSON se seu `getVisibilityLevel(campo.expose)` for **menor ou igual** ao `getVisibilityLevel(exposeLevel)` solicitado no `serialize()`. Campos que excedem o nível solicitado são substituídos por `"[REDACTED]"`. O `toJSON()` usa sempre `"public"`, e o `serialize()` trata um nível desconhecido como `"public"`.
 
 ### Propriedade validate por campo
 

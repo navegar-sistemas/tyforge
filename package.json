@@ -9,7 +9,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "precommit": "cd packages/tyforge && tsx src/pre-commit/index.ts",
-    "guard": "npx tyforge-guard",
+    "guard": "npm run guard --workspaces --if-present --",
     "format": "prettier --write \"packages/*/src/**/*.ts\"",
     "format:check": "prettier --check \"packages/*/src/**/*.ts\"",
     "sandbox:build": "docker compose -f docker-compose.sandbox.yml build --no-cache && docker compose -f docker-compose.sandbox.yml -f docker-compose.override.yml build --no-cache",

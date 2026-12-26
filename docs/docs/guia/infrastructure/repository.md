@@ -162,7 +162,7 @@ class RepositoryUser extends RepositoryCrud<User> {
   }
 
   async create(entity: User): ResultPromise<User, Exceptions> {
-    const json = entity.toJSON();
+    const json = entity.serialize("redacted");
     if (!json.id) return err(ExceptionBusiness.invalidBusinessRule("entidade sem id"));
     if (this.storage.has(json.id)) return err(ExceptionBusiness.duplicateEntry("id"));
     this.storage.set(json.id, json);
@@ -180,7 +180,7 @@ class RepositoryUser extends RepositoryCrud<User> {
   }
 
   async update(entity: User): ResultPromise<User, Exceptions> {
-    const json = entity.toJSON();
+    const json = entity.serialize("redacted");
     if (!json.id || !this.storage.has(json.id)) {
       return err(ExceptionBusiness.notFound("User"));
     }

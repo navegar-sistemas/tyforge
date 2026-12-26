@@ -237,7 +237,7 @@ export class User extends Aggregate<TUserProps, TUserJson> implements TUserProps
 
 ```typescript
 // src/modules/user/domain/events/event-user-registered.ts
-import { DomainEvent } from "tyforge";
+import { DomainEvent, FString } from "tyforge";
 
 interface TEventUserRegisteredPayload {
   userId: string;
@@ -245,7 +245,8 @@ interface TEventUserRegisteredPayload {
 }
 
 export class EventUserRegistered extends DomainEvent<TEventUserRegisteredPayload> {
-  readonly queueName = "user-events";
+  protected readonly _classInfo = { name: "EventUserRegistered", version: "1.0.0", description: "User registered event" };
+  readonly queueName = FString.createOrThrow("user-events");
 
   static create(payload: TEventUserRegisteredPayload): EventUserRegistered {
     return new EventUserRegistered("user.registered", payload);
@@ -361,7 +362,7 @@ export class DtoResUserProfile extends Dto<TDtoResUserProfileProps, TDtoResUserP
   }
 
   static fromDomain(user: User): Result<DtoResUserProfile, Exceptions> {
-    const json = user.toJSON();
+    const json = user.serialize("redacted");
     const result = userProfileValidator.create(json);
     if (isFailure(result)) return result;
     return ok(new DtoResUserProfile(result.value));
@@ -371,7 +372,7 @@ export class DtoResUserProfile extends Dto<TDtoResUserProfileProps, TDtoResUserP
 
 **Por que assim:**
 - `fromDomain(user)` converte Aggregate → DTO de resposta
-- `_schema = userProfileSchema` habilita redação: `toJSON(config, "public")` esconde `email`
+- `_schema = userProfileSchema` habilita redação: `toJSON()` esconde `email`
 - O controller decide qual nível de expose usar
 - Prefixo `DtoRes` para DTOs de response
 
@@ -429,7 +430,7 @@ export class RegisterUserUseCase extends UseCase<DtoReqCreateUser, User> {
 ```typescript
 // src/modules/user/application/mapper-user.ts
 import { type IMapper, ok, isFailure, type Result, type Exceptions } from "tyforge";
-import type { Paginated } from "tyforge";
+import { Paginated } from "tyforge";
 import { User } from "../domain/user.aggregate";
 import type { TUserJson } from "../domain/user.types";
 
@@ -449,7 +450,7 @@ export class MapperUser implements IMapper<User, TUserJson> {
   }
 
   toPersistence(domain: User): Result<TUserJson, Exceptions> {
-    return ok(domain.toJSON());
+    return ok(domain.serialize("redacted"));
   }
 
   toPersistenceMany(domains: User[]): Result<TUserJson[], Exceptions> {
@@ -465,14 +466,19 @@ export class MapperUser implements IMapper<User, TUserJson> {
   toDomainPaginated(raw: Paginated<TUserJson>): Result<Paginated<User>, Exceptions> {
     const result = this.toDomainMany(raw.items);
     if (isFailure(result)) return result;
-    return ok(new Paginated(result.value, raw.total, raw.page, raw.pageSize));
+    return Paginated.create({
+      items: result.value,
+      totalItems: raw.totalItems.getValue(),
+      page: raw.page.getValue(),
+      pageSize: raw.pageSize.getValue(),
+    });
   }
 }
 ```
 
 **Por que assim:**
 - `toDomain` usa `User.assign()` — hidratação do banco (validação leve)
-- `toPersistence` usa `user.toJSON()` — serializa para o banco
+- `toPersistence` usa `user.serialize("redacted")` — serializa todos os campos para o banco; os outros níveis gravariam `"[REDACTED]"` no email
 - Prefixo `Mapper` (não `UserMapper`)
 - Mapper NÃO monta DTOs de response — isso é responsabilidade do controller
 
@@ -515,7 +521,7 @@ export class RepositoryUserPrisma implements IRepositoryUser {
     }
   }
 
-  // ... demais métodos do IRepositoryBase
+  // ... demais métodos do RepositoryCrud
 }
 ```
 
@@ -566,7 +572,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Serialize with expose level (email hidden in public)
-    const responseBody = responseResult.value.toJSON(undefined, "public");
+    const responseBody = responseResult.value.toJSON();
     return NextResponse.json(responseBody, { status: 201 });
 
   } catch (error) {
@@ -587,7 +593,7 @@ export async function POST(request: NextRequest) {
 - Zero lógica de negócio aqui
 - `DtoReqCreateUser.create(body)` valida input desconhecido
 - `DtoResUserProfile.fromDomain(user)` monta a resposta
-- `toJSON(undefined, "public")` esconde campos `expose: "private"` (email)
+- `toJSON()` esconde campos `expose: "private"` (email)
 - Exceptions do domain são capturadas e convertidas em HTTP response
 
 ---
@@ -615,7 +621,7 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
      │   └── repository.create(user) → Prisma INSERT
      │
      ├── DtoResUserProfile.fromDomain(user) → Result<DtoRes>
-     └── toJSON(config, "public") → { id, name, age, status }
+     └── toJSON() → { id, name, age, status }
                                       (email hidden: expose "private")
 
   HTTP 201 { id: "019d...", name: "João", age: 25, status: "active" }
@@ -632,7 +638,7 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
 | **S** — Single Responsibility | Cada classe tem uma responsabilidade: TypeField valida, Aggregate tem regras, UseCase orquestra, Mapper converte |
 | **O** — Open/Closed | Novos TypeFields estendem `TypeField<T>` sem modificar a base. Novas regras de lint estendem `Rule` |
 | **L** — Liskov Substitution | `Entity` substitui `ValueObject` em contextos que precisam de identidade. `Aggregate` substitui `Entity` |
-| **I** — Interface Segregation | `IRepositoryRead` separado de `IRepositoryBase`. `IMapper` com métodos coesos |
+| **I** — Interface Segregation | `RepositoryRead` separado de `RepositoryCrud`. `IMapper` com métodos coesos |
 | **D** — Dependency Inversion | UseCase depende de `IRepositoryUser` (interface), não de `RepositoryUserPrisma` (implementação) |
 
 ### Clean Code
@@ -715,7 +721,7 @@ npx tyforge-lint --init
 ### Fase 5: Presentation
 
 - [ ] Controllers finos: parse → validate → execute → respond
-- [ ] Usar `toJSON(config, "public")` para respostas
+- [ ] Usar `toJSON()` para respostas
 - [ ] Capturar `Exceptions` e converter em HTTP status
 - [ ] Zero lógica de negócio nos controllers
 
@@ -841,7 +847,7 @@ export function validateForm(data: unknown) {
 
 ## Referências
 
-- [TyForge README](../README.md)
-- [Exemplos canônicos](../src/examples/) (01 a 15)
-- [Documentação de TypeFields](./docs/guia/type-fields/visao-geral.md)
-- [Documentação de Config](./docs/guia/config/configuracao-global.md)
+- [TyForge README](https://github.com/navegar-sistemas/tyforge#readme)
+- [Exemplos](https://github.com/navegar-sistemas/tyforge/tree/main/examples)
+- [Documentação de TypeFields](../type-fields/visao-geral.md)
+- [Documentação de Config](../config/configuracao-global.md)

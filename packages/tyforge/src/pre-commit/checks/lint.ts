@@ -15,15 +15,20 @@ export class CheckLint extends Check {
       return this.fail(["Guard binary not found — run npm run build first"]);
     }
     try {
-      execFileSync("node", [guardBin], {
+      execFileSync("npm", ["run", "guard", "--silent"], {
         cwd: root,
         stdio: "pipe",
         encoding: "utf-8",
-        timeout: 60000,
+        timeout: 120000,
       });
       return this.pass();
     } catch (e) {
-      return this.fail(this.extractError(e, { stream: "stdout" }));
+      return this.fail(
+        this.extractError(e, {
+          stream: "stdout",
+          filter: (line) => !line.includes("no violations found"),
+        }),
+      );
     }
   }
 }

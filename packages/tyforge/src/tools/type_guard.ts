@@ -249,7 +249,7 @@ export class TypeGuard {
     value: unknown,
     fieldPath: string,
   ): Result<true, ExceptionValidation> {
-    return typeof value === "object" && value !== null && !Array.isArray(value)
+    return TypeGuard.isRecord(value)
       ? OK_TRUE
       : err(
           ExceptionValidation.create(
@@ -259,8 +259,9 @@ export class TypeGuard {
         );
   }
 
+  // Plain check: runs on every toJSON(), so it must not build an exception.
   static isRecord(value: unknown): value is Record<string, unknown> {
-    return TypeGuard.isObject(value, "").success;
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
   static isCallable(value: unknown): value is Function {

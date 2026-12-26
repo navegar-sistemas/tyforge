@@ -69,7 +69,8 @@ class MapperUser implements IMapper<User, TUserJson> {
   }
 
   toPersistence(domain: User): Result<TUserJson, Exceptions> {
-    return ok(domain.toJSON());
+    // Every field: any other level would store "[REDACTED]"
+    return ok(domain.serialize("redacted"));
   }
 
   toPersistenceMany(domains: User[]): Result<TUserJson[], Exceptions> {
@@ -79,7 +80,12 @@ class MapperUser implements IMapper<User, TUserJson> {
   toDomainPaginated(raw: Paginated<TUserJson>): Result<Paginated<User>, Exceptions> {
     const result = this.toDomainMany(raw.items);
     if (isFailure(result)) return result;
-    return ok(new Paginated(result.value, raw.total, raw.page, raw.pageSize));
+    return Paginated.create({
+      items: result.value,
+      totalItems: raw.totalItems.getValue(),
+      page: raw.page.getValue(),
+      pageSize: raw.pageSize.getValue(),
+    });
   }
 }
 ```
@@ -102,7 +108,12 @@ O `toDomainPaginated` recebe um `Paginated<TPersistence>` e preserva os metadado
 toDomainPaginated(raw: Paginated<TUserJson>): Result<Paginated<User>, Exceptions> {
   const result = this.toDomainMany(raw.items);
   if (isFailure(result)) return result;
-  return ok(new Paginated(result.value, raw.total, raw.page, raw.pageSize));
+  return Paginated.create({
+    items: result.value,
+    totalItems: raw.totalItems.getValue(),
+    page: raw.page.getValue(),
+    pageSize: raw.pageSize.getValue(),
+  });
 }
 ```
 

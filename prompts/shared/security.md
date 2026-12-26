@@ -56,7 +56,7 @@ const userSchema = {
 
 **Níveis de visibilidade:**
 
-| Nível | `toJSON()` | `toJSON(cfg, "private")` | `toJSON(cfg, "redacted")` |
+| Nível | `toJSON()` | `serialize("private")` | `serialize("redacted")` |
 |-------|-----------|------------------------|--------------------------|
 | `public` (default) | Visível | Visível | Visível |
 | `"private"` | `[REDACTED]` | Visível | Visível |
@@ -66,7 +66,7 @@ const userSchema = {
 - Senhas, tokens, secrets, chaves privadas: sempre `expose: "redacted"`
 - E-mails, telefones, documentos: `expose: "private"`
 - Redação via schema, nunca via override de `toJSON()` no TypeField
-- Logs e error handlers devem usar `toJSON()` sem exposeLevel (default public)
+- Logs e error handlers devem usar `toJSON()`
 - Respostas de API autenticadas podem usar `"private"` — nunca `"redacted"`
 - Debug interno (dev only) pode usar `"redacted"` — nunca em produção
 
@@ -291,7 +291,7 @@ Antes de aprovar qualquer PR:
 ### Data Protection
 - [ ] Senhas/tokens com `expose: "redacted"` no schema
 - [ ] PII com `expose: "private"` no schema
-- [ ] Logs usam `toJSON()` sem exposeLevel (redação automática)
+- [ ] Logs usam `toJSON()`
 - [ ] Nenhum dado sensível em URLs/query strings
 - [ ] Nenhum dado sensível em error messages voltadas ao usuário
 

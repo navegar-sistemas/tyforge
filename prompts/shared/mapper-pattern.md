@@ -125,7 +125,7 @@ class MapperUser implements IMapper<User, TUserJson> {
   toPersistence(
     domain: User,
   ): Result<TUserJson, Exceptions> {
-    return ok(domain.toJSON());
+    return ok(domain.serialize("redacted"));
   }
 
   // Domain → Banco (batch)
@@ -211,7 +211,7 @@ class RepositoryUser extends RepositoryCrud<User> {
 2. **Prefixo `Mapper`** — `MapperUser`, nunca `UserMapper`
 3. **Sem lógica de negócio** — o Mapper só converte, nunca valida regras
 4. **`toDomain()` usa `assign()`** — hidratação do banco, não `create()` (que aplica regras de negócio)
-5. **`toPersistence()` usa `toJSON()`** — deep unwrap de TypeFields para primitivos
+5. **`toPersistence()` usa `serialize("redacted")`** — deep unwrap de TypeFields para primitivos, com todos os campos; os outros níveis gravariam `"[REDACTED]"` no lugar dos campos `private` e `redacted`
 6. **Result em tudo** — se a conversão falhar (dado corrompido no banco), retorna `err()` em vez de throw
 7. **`all()` para batch** — `toDomainMany` e `toPersistenceMany` usam `all()` que falha no primeiro erro
 8. **Mapper NÃO monta DtoRes** — DtoRes é responsabilidade do controller/use-case, não do mapper

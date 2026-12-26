@@ -1,6 +1,10 @@
 import { ExceptionDate } from "@tyforge/exceptions/date.exception";
 import { Result, ok, err } from "@tyforge/result/result";
 
+// Compact datetimes carry no offset. ToolFormattingDateISO8601 writes them in
+// UTC-3, so they are read in UTC-3 whatever the timezone of the machine.
+const COMPACT_DATETIME_OFFSET = "-03:00";
+
 export class ToolParseDateISO8601 {
   /**
    * Checks if a Date object represents a valid date.
@@ -148,9 +152,9 @@ export class ToolParseDateISO8601 {
   }
 
   /**
-   * Parses a compact ISO 8601 DateTime string where
-   * date is compact but time has separators
-   * (like '20250324T15:30:45'). Also accepts
+   * Parses a compact ISO 8601 DateTime string in UTC-3
+   * (like '20250324T153045'), with or without time
+   * separators ('20250324T15:30:45'). Also accepts
    * existing Date objects.
    * @param value The input value (string, Date, or other).
    * @returns Result<Date, ExceptionDate>
@@ -166,27 +170,18 @@ export class ToolParseDateISO8601 {
       return err(this.createError());
     }
 
-    // Check for format YYYYMMDDTHH:MM:SS
-    const regex = /^\d{8}T\d{2}:\d{2}:\d{2}$/;
+    // YYYYMMDDTHHMMSS or YYYYMMDDTHH:MM:SS, never a mix of both
+    const regex = /^\d{8}T(?:\d{6}|\d{2}:\d{2}:\d{2})$/;
     if (!regex.test(value)) {
       return err(this.createError());
     }
 
-    // Extract parts and reconstruct standard ISO string for reliable parsing
-    const year = value.substring(0, 4);
-    const month = value.substring(4, 6);
-    const day = value.substring(6, 8);
-    const time = value.substring(9); // e.g., 15:30:45
-    // NOTE: Creates date in local timezone unless input
-    // implies otherwise (e.g., if time was Z or offset)
-    const isoString = `${year}-${month}-${day}T${time}`;
-
-    const date = new Date(isoString);
-    return this.isValidDate(date) ? ok(date) : err(this.createError());
+    return this.parseDateTimeFullCompact(value.replace(/[T:]/g, ""));
   }
 
   /**
-   * Parses a fully compact ISO 8601 DateTime string (like '20250324153045').
+   * Parses a fully compact ISO 8601 DateTime string in UTC-3
+   * (like '20250324153045').
    * Also accepts existing Date objects.
    * @param value The input value (string, Date, or other).
    * @returns Result<Date, ExceptionDate>
@@ -213,10 +208,9 @@ export class ToolParseDateISO8601 {
     const hours = value.substring(8, 10);
     const minutes = value.substring(10, 12);
     const seconds = value.substring(12, 14);
-    // NOTE: Creates date in local timezone. Append 'Z' if input implies UTC.
     const isoString = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
 
-    const date = new Date(isoString);
+    const date = new Date(`${isoString}${COMPACT_DATETIME_OFFSET}`);
     return this.isValidDate(date) ? ok(date) : err(this.createError());
   }
   /**

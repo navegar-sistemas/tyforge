@@ -68,7 +68,7 @@ src/
 ├── schema/          — SchemaBuilder.compile(), batch processing
 ├── domain-models/   — Entity, ValueObject, Aggregate, Dto, DomainEvent
 ├── application/     — UseCase, IMapper, CQRS
-├── infrastructure/  — IRepositoryBase, Paginated, IUnitOfWork
+├── infrastructure/  — IUnitOfWork, IOutbox, ServiceBase
 ├── tools/           — TypeGuard, ToolObjectTransform, ToolCliParser, ToolFileDiscovery, ToolGit
 ├── config/          — loadTyForgeConfig(), ITyForgeConfig
 ├── lint/            — tyforge-lint CLI e regras

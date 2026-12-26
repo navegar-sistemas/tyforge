@@ -14,10 +14,10 @@ Todos os campos de data aceitam tanto `string` quanto `Date` no método `create(
 | Classe | Formato de saída | Exemplo | Arquivo |
 |--------|-----------------|---------|---------|
 | `FDateTimeISOZMillis` | `YYYY-MM-DDTHH:mm:ss.sssZ` | `2024-01-15T10:30:00.000Z` | `date.typefield.ts` |
-| `FDateTimeISOZ` | `YYYY-MM-DDTHH:mm:ssZ` | `2024-01-15T10:30:00Z` | `date.typefield.ts` |
+| `FDateTimeISOZ` | `YYYY-MM-DDTHH:mm:ss.sssZ` | `2024-01-15T10:30:00.000Z` | `date.typefield.ts` |
 | `FDateISODate` | `YYYY-MM-DD` | `2024-01-15` | `date.typefield.ts` |
 | `FDateISOCompact` | `YYYYMMDD` | `20240115` | `date.typefield.ts` |
-| `FDateTimeISOCompact` | `YYYYMMDDTHH:mm:ss` | `20240115T10:30:00` | `date.typefield.ts` |
+| `FDateTimeISOCompact` | `YYYYMMDDTHHmmss` | `20240115T103000` | `date.typefield.ts` |
 | `FDateTimeISOFullCompact` | `YYYYMMDDHHmmss` | `20240115103000` | `date.typefield.ts` |
 
 ---
@@ -54,7 +54,7 @@ const str = FDateTimeISOZMillis.generateToString();
 
 ## FDateTimeISOZ
 
-Formato ISO 8601 UTC sem milissegundos.
+Formato ISO 8601 UTC. Na entrada os milissegundos são opcionais; a saída sempre os inclui.
 
 ```typescript
 import { FDateTimeISOZ } from "tyforge";
@@ -63,7 +63,7 @@ const result = FDateTimeISOZ.create("2024-01-15T10:30:00Z");
 // Result<FDateTimeISOZ, ExceptionValidation>
 
 const data = FDateTimeISOZ.createOrThrow(new Date());
-data.toString(); // "2024-01-15T10:30:00Z"
+data.toString(); // "2024-01-15T10:30:00.000Z"
 ```
 
 **Métodos estáticos adicionais:**
@@ -84,6 +84,8 @@ const result = FDateISODate.create("2024-01-15");
 const data = FDateISODate.createOrThrow("2024-01-15");
 data.toString(); // "2024-01-15"
 ```
+
+`FDateISODate` e `FDateISOCompact` representam um dia do calendário, sem fuso: `toString()` e `formatted()` devolvem o mesmo dia em qualquer servidor.
 
 ---
 
@@ -110,9 +112,13 @@ Formato ISO 8601 compacto com separador `T` e hora.
 ```typescript
 import { FDateTimeISOCompact } from "tyforge";
 
-const result = FDateTimeISOCompact.create("20240115T10:30:00");
+const result = FDateTimeISOCompact.create("20240115T103000");
 // Result<FDateTimeISOCompact, ExceptionValidation>
 ```
+
+A entrada também aceita a hora com separadores (`20240115T10:30:00`); a saída é sempre sem eles.
+
+O formato não traz fuso: a leitura e a escrita usam sempre UTC-3 (horário de Brasília), qualquer que seja o fuso do servidor.
 
 ---
 
@@ -126,6 +132,8 @@ import { FDateTimeISOFullCompact } from "tyforge";
 const result = FDateTimeISOFullCompact.create("20240115103000");
 // Result<FDateTimeISOFullCompact, ExceptionValidation>
 ```
+
+Como em `FDateTimeISOCompact`, a leitura e a escrita usam sempre UTC-3.
 
 ---
 
