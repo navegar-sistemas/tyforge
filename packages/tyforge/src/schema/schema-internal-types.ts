@@ -13,6 +13,7 @@ export const enum EFieldKind {
   ArrayCreatable,
   ArrayNestedSchema,
   MapCreatable,
+  MapNestedSchema,
 }
 
 export interface ICompiledValidator {
@@ -31,7 +32,6 @@ export interface ICompiledField {
   kind: EFieldKind;
   creatable: Creatable | null;
   keyCreatable: Creatable | null;
-  hasAssign: boolean;
   nestedValidator: ICompiledValidator | null;
   assignValidateLevel: TValidationLevel;
   createValidateLevel: TValidationLevel;

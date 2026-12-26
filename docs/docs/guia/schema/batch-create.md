@@ -86,6 +86,8 @@ O programador decide quando paralelizar. Sem opções, executa sequencialmente c
 ### Notas importantes
 
 - O modo paralelo retorna uma `Promise` — use `await`
+- O resultado é o mesmo do modo sequencial: objetos aninhados, arrays, mapas, `validate` por campo e as opções de `TypeField.configure()` valem também nos workers
+- Só os TypeFields do TyForge podem ser enviados a um worker. Se o schema usa uma classe própria (TypeField, Value Object ou Entity), o lote inteiro é validado em modo sequencial
 - O modo sequencial (padrão) retorna de forma síncrona
 - Cada worker compila o schema independentemente (custo insignificante)
 - Worker threads requerem Node.js 24+

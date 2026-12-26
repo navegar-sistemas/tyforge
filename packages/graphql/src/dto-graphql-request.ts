@@ -16,7 +16,7 @@ const graphqlRequestSchema = {
   query: { type: FGraphQLDocument },
   operationName: { type: FGraphQLOperationName, required: false },
   variables: { type: FJson, required: false },
-  headers: { type: FString, keyType: FString, isMap: true, required: false },
+  headers: { type: FString, isMap: true, required: false },
   authenticated: { type: FBoolean, required: false },
   timeout: { type: FInt, required: false },
   fetchPolicy: { type: FFetchPolicy, required: false },

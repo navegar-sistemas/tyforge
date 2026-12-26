@@ -62,7 +62,7 @@ if (isFailure(invalid)) {
 console.log("\n=== isMap ===\n");
 
 const configSchema = {
-  settings: { type: FString, keyType: FString, isMap: true },
+  settings: { type: FString, isMap: true },
   metadata: { type: FInt, keyType: FString, isMap: true, required: false },
 } satisfies ISchema;
 

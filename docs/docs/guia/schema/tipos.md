@@ -18,6 +18,8 @@ interface IFieldConfig {
       | ISchema;
   required?: boolean;       // padrão: true
   isArray?: boolean;        // padrão: false
+  isMap?: true;             // não combina com isArray
+  keyType?: IValueObjectStatic<unknown, TypeField<unknown>>; // padrão: FMapKey; só com isMap
   expose?: TExposeLevel;
   label?: string;
   description?: string;
@@ -33,6 +35,8 @@ interface IFieldConfig {
 | `type` | TypeField, Entity ou objeto inline | O tipo do campo — define como ele será validado |
 | `required` | `boolean` | Se o campo é obrigatório. Padrão: `true` |
 | `isArray` | `boolean` | Se o campo aceita um array de valores. Padrão: `false` |
+| `isMap` | `true` | Se o campo aceita um objeto com chaves livres, em que cada valor segue o `type` |
+| `keyType` | TypeField | Valida cada chave do mapa. Só pode ser usado com `isMap: true`. Padrão: [`FMapKey`](/guia/type-fields/string#fmapkey) |
 | `expose` | `TExposeLevel` | Nível de exposição do campo para serialização (veja abaixo) |
 | `label` | `string` | Rótulo legível para o campo (ex: para documentação de API) |
 | `description` | `string` | Descrição detalhada do campo |

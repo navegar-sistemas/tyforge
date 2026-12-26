@@ -11,22 +11,19 @@ Esta página documenta as medidas de hardening de segurança implementadas na in
 
 O TyForge protege contra prototype pollution em dois pontos críticos onde dados externos são usados como chaves de objetos:
 
-### batch-worker.ts (deserializeSchema)
+### batch-schema-codec.ts
 
-O worker de processamento paralelo recebe schemas serializados via `postMessage`. Antes de reconstruir o schema, filtra chaves perigosas:
+O processamento paralelo envia o schema aos workers via `postMessage`. O schema viaja como uma lista de pares `[chave, campo]`, e o worker o reconstrói com `Object.fromEntries()`, que cria propriedades próprias e nunca altera o prototype:
 
 ```typescript
-const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function deserializeSchema(raw: Record<string, unknown>): ISchema {
-  for (const [key, value] of Object.entries(raw)) {
-    if (DANGEROUS_KEYS.has(key)) continue;
-    // ... reconstruct schema safely
-  }
+export function decodeSchema(encoded: TEncodedSchema): ISchema {
+  return Object.fromEntries(
+    encoded.map(([key, field]) => [key, decodeField(field)]),
+  );
 }
 ```
 
-Sem essa proteção, um payload malicioso poderia injetar `__proto__` no schema serializado e modificar o prototype de objetos no worker thread.
+Nenhum campo é descartado em silêncio, pois isso pularia a validação dele. Uma classe que o worker não conhece faz `encodeSchema()` lançar erro, e o `batchCreate()` valida o lote na thread principal.
 
 ### ToolObjectTransform.unflatten()
 

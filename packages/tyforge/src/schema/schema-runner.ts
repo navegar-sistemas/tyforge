@@ -10,6 +10,7 @@ import { ArrayCreatableHandler } from "./handlers/array-creatable.handler";
 import { NestedSchemaHandler } from "./handlers/nested-schema.handler";
 import { ArrayNestedSchemaHandler } from "./handlers/array-nested-schema.handler";
 import { MapCreatableHandler } from "./handlers/map-creatable.handler";
+import { MapNestedSchemaHandler } from "./handlers/map-nested-schema.handler";
 import type { SchemaCompiler } from "./schema-compiler";
 
 export class SchemaRunner {
@@ -22,6 +23,7 @@ export class SchemaRunner {
       [EFieldKind.NestedSchema, new NestedSchemaHandler()],
       [EFieldKind.ArrayNestedSchema, new ArrayNestedSchemaHandler()],
       [EFieldKind.MapCreatable, new MapCreatableHandler()],
+      [EFieldKind.MapNestedSchema, new MapNestedSchemaHandler()],
     ]);
   }
 
@@ -30,13 +32,17 @@ export class SchemaRunner {
     compiler: SchemaCompiler,
   ): Runner {
     let compiled: ICompiledField[] | null = null;
+    let compiledPath = "";
 
     return (
       data: unknown,
       basePath: string,
       mode: "create" | "assign",
     ): Result<Record<string, unknown>, Exceptions> => {
-      if (!compiled) compiled = compiler.compile(schema, basePath);
+      if (!compiled) {
+        compiled = compiler.compile(schema, basePath);
+        compiledPath = basePath;
+      }
 
       if (!data || !TypeGuard.isRecord(data)) {
         return err(
@@ -51,7 +57,17 @@ export class SchemaRunner {
       const useAssign = mode === "assign";
 
       for (let i = 0; i < compiled.length; i++) {
-        const field = compiled[i];
+        // Array items and map values share one compiled schema, whose paths
+        // belong to the first item; the others need their own.
+        const field =
+          basePath === compiledPath
+            ? compiled[i]
+            : {
+                ...compiled[i],
+                path: basePath
+                  ? `${basePath}.${compiled[i].key}`
+                  : compiled[i].key,
+              };
         const handler = this.handlers.get(field.kind);
         if (!handler) continue;
 

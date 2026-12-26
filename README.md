@@ -366,7 +366,7 @@ npx tyforge-lint --init       # setup pre-commit hooks (Husky/Lefthook/native)
 
 | Category | Fields |
 |----------|--------|
-| **Strings** | FString, FText, FDescription, FFullName, FBusinessName, FEmail |
+| **Strings** | FString, FText, FDescription, FMapKey, FFullName, FBusinessName, FEmail |
 | **Numeric** | FInt, FFloat |
 | **Pagination** | FPageNumber, FPageSize, FSortOrder |
 | **Currency** | FMoney (integer cents), FCurrency (decimal convenience) — arithmetic, comparisons, `fromDecimal()` |

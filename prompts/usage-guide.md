@@ -93,7 +93,7 @@ FId.generate()                                   // F (só FId — gera UUID v7)
 
 Lista real por categoria (consulte `tyforge/type-fields` para assinaturas):
 
-- **Primitivos:** `FString`, `FText`, `FInt`, `FFloat`, `FBoolean`, `FBoolInt`, `FJson`, `FDescription`
+- **Primitivos:** `FString`, `FText`, `FInt`, `FFloat`, `FBoolean`, `FBoolInt`, `FJson`, `FDescription`, `FMapKey`
 - **Identidade/web:** `FEmail`, `FId`, `FIdSeq`, `FIdReq`, `FUrlFull`, `FUrlOrigin`, `FUrlDns`, `FUrlPath`, `FUrlQuery`
 - **Pessoa:** `FFullName`, `FBusinessName`, `FGender` (`OGender`), `FMaritalStatus` (`OMaritalStatus`), `FPersonType` (`OPersonType`)
 - **Documento (BR):** `FDocumentCpf`, `FDocumentCnpj`, `FDocumentCpfOrCnpj`, `FDocumentRg`, `FDocumentId`, `FDocumentType` (`ODocumentType`), `FDocumentStateRegistration`, `FDocumentMunicipalRegistration`
@@ -128,7 +128,8 @@ const userSchema = {
   email: { type: FEmail },
   age:   { type: FInt, required: false },          // opcional
   tags:  { type: FString, isArray: true },         // array
-  meta:  { type: FString, isMap: true, keyType: FString }, // map
+  meta:  { type: FString, isMap: true },           // map (chaves: FMapKey)
+  score: { type: FInt, isMap: true, keyType: FEmail }, // map com chave específica
   address: { type: { street: { type: FString } } },// nested
   password: { type: FString, expose: "redacted" }, // visibilidade
 } satisfies ISchema;
@@ -156,7 +157,7 @@ serialize("private")      // redige só redacted
 serialize("redacted")     // mostra tudo
 ```
 
-O nível vale também para schemas e domain models aninhados. Para **persistir**, use
+O nível vale também para schemas e domain models aninhados, inclusive em arrays e mapas. Para **persistir**, use
 sempre `serialize("redacted")`: outro nível gravaria `"[REDACTED]"`. O nível é
 obrigatório em `serialize(exposeLevel, config?)`; o `JSON.stringify()` usa `toJSON()`,
 sempre público.

@@ -278,7 +278,7 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
 
 ## Próximos passos
 
-- [Strings](/guia/type-fields/string) — FString, FEmail, FPassword, FFullName, FDescription, FText, FBusinessName
+- [Strings](/guia/type-fields/string) — FString, FEmail, FPassword, FFullName, FDescription, FMapKey, FText, FBusinessName
 - [Numéricos](/guia/type-fields/numerico) — FInt, FFloat, FPageNumber, FPageSize, FBoolInt
 - [Moeda](/guia/type-fields/moeda) — FMoney, FCurrency
 - [Datas](/guia/type-fields/data) — FDateTimeISOZMillis, FDateTimeISOZ, FDateISODate, FDateISOCompact

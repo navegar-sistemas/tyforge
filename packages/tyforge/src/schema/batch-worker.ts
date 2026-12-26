@@ -1,35 +1,14 @@
 import { parentPort } from "node:worker_threads";
 import { SchemaBuilder } from "./schema-build";
-import type { ISchema, IFieldConfig } from "./schema-types";
+import { decodeSchema } from "./batch-schema-codec";
+import type { TEncodedSchema } from "./batch-schema-codec";
 import { TypeGuard } from "../tools/type_guard";
 import { isFailure } from "@tyforge/result/result";
-import * as typeFields from "@tyforge/type-fields";
-
-function isFieldType(value: unknown): value is IFieldConfig["type"] {
-  if (TypeGuard.isRecord(value)) return true;
-  return TypeGuard.isCallable(value);
-}
-
-function buildFieldEntry(
-  serialized: Record<string, unknown>,
-  fieldType: IFieldConfig["type"],
-): IFieldConfig {
-  const req = serialized["required"];
-  const isArr = serialized["isArray"];
-  if (isArr === true) {
-    const entry: IFieldConfig = { type: fieldType, isArray: true };
-    if (req === true || req === false) entry.required = req;
-    return entry;
-  }
-  const entry: IFieldConfig = { type: fieldType };
-  if (req === true || req === false) entry.required = req;
-  return entry;
-}
-
-const FIELD_REGISTRY: Record<string, unknown> = typeFields;
+import { TypeField } from "@tyforge/type-fields/_base/type-field.base";
 
 interface IWorkerMessage {
-  schema: Record<string, unknown>;
+  schema: TEncodedSchema;
+  settings: Parameters<typeof TypeField.configure>[0];
   items: unknown[];
   startIndex: number;
 }
@@ -47,48 +26,6 @@ interface IWorkerFailure {
 interface IWorkerResult {
   successes: IWorkerSuccess[];
   failures: IWorkerFailure[];
-}
-
-const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function deserializeSchema(raw: Record<string, unknown>): ISchema {
-  const schema: ISchema = {};
-
-  for (const [key, value] of Object.entries(raw)) {
-    if (DANGEROUS_KEYS.has(key)) continue;
-    if (TypeGuard.isRecord(value) && "type" in value) {
-      const typeName = value["type"];
-      const nameCheck = TypeGuard.isString(typeName, key);
-      if (
-        nameCheck.success &&
-        Object.prototype.hasOwnProperty.call(FIELD_REGISTRY, nameCheck.value)
-      ) {
-        const fieldClass = FIELD_REGISTRY[nameCheck.value];
-        if (isFieldType(fieldClass)) {
-          schema[key] = buildFieldEntry(value, fieldClass);
-        }
-      }
-    } else if (Array.isArray(value) && value.length === 1) {
-      const entry = value[0];
-      if (TypeGuard.isRecord(entry) && "type" in entry) {
-        const typeName = entry["type"];
-        const nameCheck = TypeGuard.isString(typeName, key);
-        if (
-          nameCheck.success &&
-          Object.prototype.hasOwnProperty.call(FIELD_REGISTRY, nameCheck.value)
-        ) {
-          const fieldClass = FIELD_REGISTRY[nameCheck.value];
-          if (isFieldType(fieldClass)) {
-            schema[key] = [buildFieldEntry(entry, fieldClass)];
-          }
-        }
-      }
-    } else if (TypeGuard.isRecord(value)) {
-      schema[key] = deserializeSchema(value);
-    }
-  }
-
-  return schema;
 }
 
 function postError(
@@ -112,11 +49,11 @@ if (parentPort) {
       return;
     }
 
-    const schemaCheck = TypeGuard.isObject(msg.schema, "schema");
+    const schemaCheck = TypeGuard.isArray(msg.schema, "schema");
     if (isFailure(schemaCheck)) {
       postError(
         port,
-        "Invalid worker message: schema must be an object",
+        "Invalid worker message: schema must be an array",
         msg.startIndex,
       );
       return;
@@ -151,8 +88,8 @@ if (parentPort) {
       return;
     }
 
-    const schema = deserializeSchema(msg.schema);
-    const compiled = SchemaBuilder.compile(schema);
+    TypeField.configure(msg.settings);
+    const compiled = SchemaBuilder.compile(decodeSchema(msg.schema));
 
     const successes: IWorkerSuccess[] = [];
     const failures: IWorkerFailure[] = [];

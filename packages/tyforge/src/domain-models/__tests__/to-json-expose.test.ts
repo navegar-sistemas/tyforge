@@ -53,6 +53,7 @@ class Account extends ValueObject<object, object> {
     typed: { type: { pass: secret() } },
     list: { type: { pass: secret() }, isArray: true },
     shorthand: [{ type: { pass: secret() } }],
+    map: { type: { pass: secret() }, isMap: true, keyType: FString },
     hidden: { type: { pass: secret() }, expose: "private" },
     absent: { type: { pass: secret() }, required: false },
   } satisfies ISchema;
@@ -60,6 +61,7 @@ class Account extends ValueObject<object, object> {
   readonly typed = { pass: password() };
   readonly list = [{ pass: password() }];
   readonly shorthand = [{ pass: password() }];
+  readonly map = { ana: { pass: password() }, pass: { pass: password() } };
   readonly hidden = { pass: password() };
   readonly absent: { pass: FPassword } | undefined = undefined;
   readonly login: Login | undefined;
@@ -134,12 +136,13 @@ const privateLogin = { ...publicLogin, email: "ana@test.com" };
 const fullLogin = { ...privateLogin, pass: PASSWORD };
 
 describe("expose em schemas aninhados", () => {
-  it("redige objeto inline, { type }, array e atalho [config]", () => {
+  it("redige objeto inline, { type }, array, atalho [config] e mapa", () => {
     assert.deepEqual(Account.create().toJSON(), {
       inline: masked,
       typed: masked,
       list: [masked],
       shorthand: [masked],
+      map: { ana: masked, pass: masked },
       hidden: "[REDACTED]",
     });
   });
@@ -150,6 +153,7 @@ describe("expose em schemas aninhados", () => {
       typed: open,
       list: [open],
       shorthand: [open],
+      map: { ana: open, pass: open },
       hidden: open,
     });
   });
@@ -160,6 +164,7 @@ describe("expose em schemas aninhados", () => {
       typed: masked,
       list: [masked],
       shorthand: [masked],
+      map: { ana: masked, pass: masked },
       hidden: masked,
     });
   });

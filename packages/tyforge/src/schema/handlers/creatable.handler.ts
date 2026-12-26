@@ -24,7 +24,6 @@ export class CreatableHandler implements IFieldHandler {
     if (!field.creatable) return null;
     const validate = resolveCreatableMethod(
       field.creatable,
-      field,
       shouldUseCreateMethod(field, useAssign),
     );
     const result = validate(value, field.path);

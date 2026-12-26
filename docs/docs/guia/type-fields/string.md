@@ -15,7 +15,8 @@ Type Fields do tipo string encapsulam e validam textos com regras específicas d
 | `FEmail` | 5 | 200 | Regex RFC 5322 + lowercase/trim | `email.typefield.ts` |
 | `FPassword` | 8 | 128 | Maiúscula + minúscula + dígito + especial + detecção de padrões previsíveis | `password.typefield.ts` |
 | `FFullName` | 2 | 140 | — | `full-name.typefield.ts` |
-| `FDescription` | 1 | 500 | — | `description.typefield.ts` |
+| `FDescription` | 1 | 1000 | — | `description.typefield.ts` |
+| `FMapKey` | 1 | 255 | Sem espaços nas pontas + sem caracteres de controle | `map-key.typefield.ts` |
 | `FText` | 1 | 4000 | — | `text.typefield.ts` |
 | `FBusinessName` | 1 | 100 | — | `business-name.typefield.ts` |
 
@@ -165,6 +166,25 @@ desc.getValue(); // "Descrição do produto"
 
 **Regras de validação:**
 - Comprimento entre 1 e 1000 caracteres
+
+---
+
+## FMapKey
+
+Chave de um campo `isMap`. É o `keyType` padrão dos [mapas](/guia/schema/compile#mapas), então raramente precisa ser usado de forma direta.
+
+```typescript
+import { FMapKey } from "tyforge";
+
+FMapKey.create("endereço.principal"); // OK
+FMapKey.create(" tema ");             // erro: espaços nas pontas
+FMapKey.create("tema\n");             // erro: caractere de controle
+```
+
+**Regras de validação:**
+- Comprimento entre 1 e 255 caracteres
+- Sem espaços no início ou no fim (a chave é recusada, não corrigida)
+- Sem caracteres de controle, como quebra de linha, tabulação e nulo
 
 ---
 

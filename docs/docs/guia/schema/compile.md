@@ -68,7 +68,7 @@ interface CompiledField {
   required: boolean;    // se o campo é obrigatório
   kind: FieldKind;      // tipo de processamento
   creatable: object;    // referência ao TypeField (se aplicável)
-  hasAssign: boolean;   // se possui método assign()
+  keyCreatable: object; // valida as chaves (só em mapas)
   nestedValidator: object; // validador aninhado (se aplicável)
 }
 ```
@@ -81,6 +81,8 @@ O enum `FieldKind` determina o tipo de processamento de cada campo:
 | `NestedSchema` | Objeto aninhado — recursa para sub-schema |
 | `ArrayCreatable` | Array de TypeFields (ex: `FString[]`) |
 | `ArrayNestedSchema` | Array de objetos aninhados |
+| `MapCreatable` | Mapa de TypeFields (`isMap: true`) |
+| `MapNestedSchema` | Mapa de objetos aninhados |
 
 Essa pré-análise elimina verificações de tipo (`typeof creatable.create === 'function'`) em cada execução, tornando a validação mais rápida em cenários de uso repetido.
 
@@ -206,3 +208,54 @@ const result = validator.create({
   ],
 });
 ```
+
+O erro aponta para o item que falhou: se faltar a quantidade do segundo item, o path é `itens[1].quantidade`.
+
+## Mapas
+
+Use `isMap: true` para objetos com chaves livres. O `type` valida cada valor, que pode ser um TypeField, um domain model ou um objeto aninhado:
+
+```typescript
+import { SchemaBuilder, FString } from 'tyforge';
+import type { ISchema } from 'tyforge';
+
+const schema = {
+  usuarios: {
+    type: {
+      nome: { type: FString },
+      segredo: { type: FString, expose: 'redacted' },
+    },
+    isMap: true,
+  },
+} satisfies ISchema;
+
+const validator = SchemaBuilder.compile(schema);
+const result = validator.create({
+  usuarios: {
+    ana: { nome: 'Ana', segredo: 'abc' },
+    bia: { nome: 'Bia', segredo: 'def' },
+  },
+});
+```
+
+O erro inclui a chave: `usuarios.bia.nome`. O `expose` declarado dentro do objeto vale para cada valor do mapa, e as chaves são mantidas. As chaves `__proto__`, `constructor` e `prototype` são descartadas.
+
+### Validação das chaves
+
+Por padrão, cada chave é validada como [`FMapKey`](/guia/type-fields/string#fmapkey): de 1 a 255 caracteres, sem espaços nas pontas e sem caracteres de controle. Para exigir outro formato, informe o `keyType`:
+
+```typescript
+import { SchemaBuilder, FEmail, FInt } from 'tyforge';
+import type { ISchema } from 'tyforge';
+
+const schema = {
+  pontos: { type: FInt, isMap: true, keyType: FEmail },
+} satisfies ISchema;
+
+const validator = SchemaBuilder.compile(schema);
+const result = validator.create({ pontos: { ana: 10 } });
+
+// 'ana' não é um e-mail: o erro terá path 'pontos.key(ana)'
+```
+
+As regras da chave seguem o mesmo nível de validação do campo: completas no `create()` e, por padrão, só o tipo no `assign()`. Um `keyType` que não é um TypeField lança erro na primeira chamada de `create()` ou `assign()`, quando o schema é compilado.

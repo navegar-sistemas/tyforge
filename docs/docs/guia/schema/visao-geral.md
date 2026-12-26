@@ -76,6 +76,7 @@ Consulte [Inferência de Tipos](/guia/schema/tipos) para a referência completa 
 | Campos simples | `{ type: FString, required: true }` |
 | Campos opcionais | `{ type: FInt, required: false }` |
 | Arrays | `{ type: FString, required: true, isArray: true }` |
+| Mapas | `{ type: FString, isMap: true }` |
 | Objetos aninhados | Objetos inline sem wrapper `{ type: ... }` |
 | Entidades | `{ type: MinhaEntity, required: true }` |
 | Metadados | `expose`, `label`, `description` no campo |

@@ -123,7 +123,8 @@ interface IFieldConfigArray extends IFieldConfigBase {
 
 interface IFieldConfigMap extends IFieldConfigBase {
   isMap: true;
-  keyType: IValueObjectStatic<unknown, TypeField<unknown>>;
+  /** Validates each key. Default: `FMapKey`. */
+  keyType?: IValueObjectStatic<unknown, TypeField<unknown>>;
   isArray?: never;
 }
 

@@ -25,6 +25,8 @@ export type {
   TDescription,
   TDescriptionFormatted,
 } from "./description.typefield";
+export { FMapKey } from "./map-key.typefield";
+export type { TMapKey, TMapKeyFormatted } from "./map-key.typefield";
 export { FBoolInt, OBoolInt } from "./bool-int.typefield";
 export type {
   TBoolInt,

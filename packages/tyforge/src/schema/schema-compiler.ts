@@ -1,5 +1,6 @@
 import { TypeGuard } from "@tyforge/tools/type_guard";
 import { TypeField } from "@tyforge/type-fields/_base/type-field.base";
+import { FMapKey } from "@tyforge/type-fields/primitive/map-key.typefield";
 import type { TValidationLevel } from "@tyforge/type-fields/_base/type-field.base";
 import type { Creatable, ICompiledField } from "./schema-internal-types";
 import { EFieldKind } from "./schema-internal-types";
@@ -53,18 +54,27 @@ export class SchemaCompiler {
               path,
               entry.required !== false,
               target,
-              isArray,
+              SchemaCompiler.nestedKind(isArray, isMap),
               depth,
               levels,
+              isMap
+                ? SchemaCompiler.resolveKeyCreatable(entry.keyType, path)
+                : null,
             ),
           );
         }
       } else if (entry && TypeGuard.isRecord(entry)) {
         fields.push(
-          this.buildNestedField(key, path, true, entry, false, depth, {
-            assignValidateLevel: "type",
-            createValidateLevel: "full",
-          }),
+          this.buildNestedField(
+            key,
+            path,
+            true,
+            entry,
+            EFieldKind.NestedSchema,
+            depth,
+            { assignValidateLevel: "type", createValidateLevel: "full" },
+            null,
+          ),
         );
       }
     }
@@ -91,8 +101,18 @@ export class SchemaCompiler {
     );
   }
 
-  private static hasAssign(target: Creatable): boolean {
-    return typeof target.assign === "function";
+  private static nestedKind(isArray: boolean, isMap: boolean): EFieldKind {
+    if (isMap) return EFieldKind.MapNestedSchema;
+    return isArray ? EFieldKind.ArrayNestedSchema : EFieldKind.NestedSchema;
+  }
+
+  private static resolveKeyCreatable(
+    keyType: unknown,
+    path: string,
+  ): Creatable {
+    if (keyType === undefined) return FMapKey;
+    if (SchemaCompiler.isCreatable(keyType)) return keyType;
+    throw new Error(`Invalid keyType at path: ${path}. Expected a TypeField.`);
   }
 
   private static normalizeArraySyntax(entry: unknown): unknown {
@@ -103,7 +123,7 @@ export class SchemaCompiler {
     ) {
       const config = entry[0];
       if (typeof config !== "object" || config === null) return entry;
-      return { type: config.type, required: config.required, isArray: true };
+      return { ...config, isArray: true, isMap: false };
     }
     return entry;
   }
@@ -148,16 +168,13 @@ export class SchemaCompiler {
       createValidateLevel: TValidationLevel;
     },
   ): ICompiledField {
-    const keyType = entry.keyType;
     return {
       key,
       path,
       required: entry.required !== false,
       kind: EFieldKind.MapCreatable,
       creatable: target,
-      keyCreatable:
-        keyType && SchemaCompiler.isCreatable(keyType) ? keyType : null,
-      hasAssign: SchemaCompiler.hasAssign(target),
+      keyCreatable: SchemaCompiler.resolveKeyCreatable(entry.keyType, path),
       nestedValidator: null,
       ...levels,
     };
@@ -181,7 +198,6 @@ export class SchemaCompiler {
       kind: isArray ? EFieldKind.ArrayCreatable : EFieldKind.Creatable,
       creatable: target,
       keyCreatable: null,
-      hasAssign: SchemaCompiler.hasAssign(target),
       nestedValidator: null,
       ...levels,
     };
@@ -192,22 +208,22 @@ export class SchemaCompiler {
     path: string,
     required: boolean,
     nestedSchema: Record<string, unknown>,
-    isArray: boolean,
+    kind: EFieldKind,
     depth: number,
     levels: {
       assignValidateLevel: TValidationLevel;
       createValidateLevel: TValidationLevel;
     },
+    keyCreatable: Creatable | null,
   ): ICompiledField {
     const runner = new SchemaRunner();
     return {
       key,
       path,
       required,
-      kind: isArray ? EFieldKind.ArrayNestedSchema : EFieldKind.NestedSchema,
+      kind,
       creatable: null,
-      keyCreatable: null,
-      hasAssign: false,
+      keyCreatable,
       nestedValidator: {
         fields: this.compile(nestedSchema, path, depth + 1),
         execute: runner.createExecuteFn(nestedSchema, this),

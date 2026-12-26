@@ -12,6 +12,9 @@ import type {
 } from "./schema-types";
 import { ExceptionValidation } from "@tyforge/exceptions/validation.exception";
 import { isFailure } from "@tyforge/result/result";
+import { TypeField } from "@tyforge/type-fields/_base/type-field.base";
+import { encodeSchema } from "./batch-schema-codec";
+import type { TEncodedSchema } from "./batch-schema-codec";
 import { TypeGuard } from "@tyforge/tools/type_guard";
 
 interface IWorkerSuccess {
@@ -87,7 +90,7 @@ class ParallelBatchProcessor implements IParallelProcessor {
       return new Worker(resolvedWorkerPath);
     };
 
-    const serializedSchema = this.serializeSchema(schema);
+    const serializedSchema = encodeSchema(schema);
     const chunks = this.splitChunks(items, options.chunkSize);
     const maxConcurrency = Math.min(
       options.concurrency,
@@ -111,39 +114,6 @@ class ParallelBatchProcessor implements IParallelProcessor {
     return this.reconstructResults<TSchema>(workerResults, assignFn);
   }
 
-  private serializeSchema(
-    schema: Record<string, unknown>,
-  ): Record<string, unknown> {
-    const serialized: Record<string, unknown> = {};
-
-    for (const [key, value] of Object.entries(schema)) {
-      if (
-        TypeGuard.isRecord(value) &&
-        Object.prototype.hasOwnProperty.call(value, "type")
-      ) {
-        const typeClass = value["type"];
-        if (TypeGuard.isCallable(typeClass)) {
-          serialized[key] = { ...value, type: typeClass.name };
-        }
-      } else if (Array.isArray(value) && value.length === 1) {
-        const entry = value[0];
-        if (
-          TypeGuard.isRecord(entry) &&
-          Object.prototype.hasOwnProperty.call(entry, "type")
-        ) {
-          const typeClass = entry["type"];
-          if (TypeGuard.isCallable(typeClass)) {
-            serialized[key] = [{ ...entry, type: typeClass.name }];
-          }
-        }
-      } else if (TypeGuard.isRecord(value)) {
-        serialized[key] = this.serializeSchema(value);
-      }
-    }
-
-    return serialized;
-  }
-
   private splitChunks(
     items: unknown[],
     chunkSize: number,
@@ -160,12 +130,20 @@ class ParallelBatchProcessor implements IParallelProcessor {
   }
 
   private async runWorkers(
-    serializedSchema: Record<string, unknown>,
+    serializedSchema: TEncodedSchema,
     chunks: { items: unknown[]; startIndex: number }[],
     workerCount: number,
     createWorker: TWorkerFactory,
     workerTimeout: number,
   ): Promise<IWorkerResult[]> {
+    // A worker starts with the default settings of its own TypeField class.
+    const settings: Parameters<typeof TypeField.configure>[0] = {
+      create: TypeField.createLevel,
+      assign: TypeField.assignLevel,
+      localeDisplay: TypeField.localeDisplay,
+      localeRegion: TypeField.localeRegion,
+      localeData: TypeField.localeData,
+    };
     const resultMap = new Map<number, IWorkerResult>();
     let chunkIndex = 0;
     const pendingChunks = [...chunks];
@@ -187,6 +165,7 @@ class ParallelBatchProcessor implements IParallelProcessor {
             worker.on("error", reject);
             worker.postMessage({
               schema: serializedSchema,
+              settings,
               items: chunk.items,
               startIndex: chunk.startIndex,
             });

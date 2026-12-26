@@ -143,6 +143,13 @@ export abstract class ClassDomainModels<TProps, TPropsJson> extends Class {
         ClassDomainModels.redactFields(item, type, requestedLevel),
       );
     }
+    if (field.isMap === true && TypeGuard.isRecord(value)) {
+      const map: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value)) {
+        map[key] = ClassDomainModels.redactFields(item, type, requestedLevel);
+      }
+      return map;
+    }
     return ClassDomainModels.redactFields(value, type, requestedLevel);
   }
 

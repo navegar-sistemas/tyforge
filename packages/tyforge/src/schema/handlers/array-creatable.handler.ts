@@ -27,7 +27,6 @@ export class ArrayCreatableHandler implements IFieldHandler {
     if (!field.creatable) return null;
     const validate = resolveCreatableMethod(
       field.creatable,
-      field,
       shouldUseCreateMethod(field, useAssign),
     );
     const items: unknown[] = [];
