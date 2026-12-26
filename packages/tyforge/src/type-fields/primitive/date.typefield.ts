@@ -31,6 +31,9 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
 
   protected abstract readonly hasTime: boolean;
 
+  /** Formats without an offset, which are read and written in UTC-3. */
+  protected readonly isUTCMinus3: boolean = false;
+
   override toString(): string {
     return this.formatValue(this.getValue());
   }
@@ -43,7 +46,10 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
 
   override formatted(target: TFormatTarget = "display"): TfDate {
     if (target === "data") return this.toString();
-    const d = this.getValue();
+    const value = this.getValue();
+    const d = this.isUTCMinus3
+      ? ToolFormattingDateISO8601.toUTCMinus3(value)
+      : value;
     if (this.hasTime) {
       return TypeField.formatDateLocale(d, {
         day: "2-digit",
@@ -51,6 +57,7 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: this.isUTCMinus3 ? "UTC" : undefined,
       });
     }
     return TypeField.formatDateLocale(d, {
@@ -421,6 +428,7 @@ export class FDateISOCompact extends FDate {
 export class FDateTimeISOCompact extends FDate {
   override readonly typeInference = "FDateTimeISOCompact";
   protected readonly hasTime = true;
+  protected override readonly isUTCMinus3 = true;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;
@@ -504,6 +512,7 @@ export class FDateTimeISOCompact extends FDate {
 export class FDateTimeISOFullCompact extends FDate {
   override readonly typeInference = "FDateTimeISOFullCompact";
   protected readonly hasTime = true;
+  protected override readonly isUTCMinus3 = true;
 
   override get config(): ITypeFieldConfig<TDate> {
     return DATE_CONFIG_SERIALIZE;

@@ -6,7 +6,13 @@ import { SchemaBuilder } from "@tyforge/schema/schema-build";
 import type { IBatchCreateResult, ISchema } from "@tyforge/schema/schema-types";
 import { TypeField } from "@tyforge/type-fields/_base/type-field.base";
 import { FBankCode } from "@tyforge/type-fields/banking/bank-code.typefield";
+import { FCurrency } from "@tyforge/type-fields/banking/currency.typefield";
 import { FEmail } from "@tyforge/type-fields/identity/email.typefield";
+import {
+  FDateISODate,
+  FDateTimeISOCompact,
+} from "@tyforge/type-fields/primitive/date.typefield";
+import { FJson } from "@tyforge/type-fields/primitive/json.typefield";
 import { FString } from "@tyforge/type-fields/primitive/string.typefield";
 
 const email = { mail: { type: FEmail } } satisfies ISchema;
@@ -50,6 +56,21 @@ const cases: [string, ISchema, unknown, unknown][] = [
     ["ruim"],
     [1],
   ],
+  [
+    "validate.assign mais rígido que o create",
+    { v: { type: FEmail, validate: { create: "type", assign: "full" } } },
+    "ruim",
+    1,
+  ],
+  ["FCurrency", { v: { type: FCurrency } }, 1.5, "x"],
+  [
+    "FCurrency com validate.assign full",
+    { v: { type: FCurrency, validate: { assign: "full" } } },
+    1.5,
+    "x",
+  ],
+  ["FEmail normalizado", { v: { type: FEmail } }, " A@Test.com ", "x"],
+  ["FJson", { v: { type: FJson } }, { a: [1, { b: null }] }, 1],
   ["campo opcional", { v: { type: FEmail, required: false } }, undefined, "x"],
 ];
 
@@ -66,20 +87,19 @@ function summary(result: IBatchCreateResult<ISchema>): unknown {
   );
 }
 
-// Calls the processor directly: batchCreate() would hide a worker failure by
-// validating sequentially.
 async function both(schema: ISchema, items: unknown[]) {
+  const validator = SchemaBuilder.compile(schema);
+  const options = { concurrency: 2, chunkSize: 1 };
+  // batchCreate() validates sequentially when a worker fails, which would hide
+  // the failure. The direct call rejects instead.
   const processor = createParallelProcessor();
   assert.ok(processor);
-  const validator = SchemaBuilder.compile(schema);
-  const parallel = await processor.process(
-    schema,
-    items,
-    { concurrency: 2, chunkSize: 1 },
-    (data) => validator.assign<unknown>(data),
+  await processor.process(schema, items, options, (data) =>
+    validator.assign<unknown>(data),
   );
+  const parallel = summary(await validator.batchCreate(items, options));
   const sequential = await validator.batchCreate(items);
-  return { parallel: summary(parallel), sequential, validator };
+  return { parallel, sequential };
 }
 
 afterEach(() => {
@@ -108,6 +128,48 @@ describe("batchCreate paralelo igual ao sequencial", () => {
 
     assert.equal(sequential.ok.length, 1);
     assert.deepEqual(parallel, summary(sequential));
+  });
+
+  it("não converte de novo o valor com assign global em full", async () => {
+    TypeField.configure({ assign: "full" });
+    const { parallel, sequential } = await both({ v: { type: FCurrency } }, [
+      { v: 1.5 },
+    ]);
+
+    assert.deepEqual(parallel, { ok: [{ v: 150 }], errors: [] });
+    assert.deepEqual(parallel, summary(sequential));
+    assert.equal(TypeField.assignLevel, "full");
+  });
+
+  it("reconstrói instâncias com o valor convertido pelo create()", async () => {
+    const schema = {
+      price: { type: FCurrency },
+      prices: { type: FCurrency, isArray: true },
+      totals: { type: { sum: { type: FCurrency } }, isMap: true },
+      day: { type: FDateISODate },
+      at: { type: FDateTimeISOCompact },
+    } satisfies ISchema;
+    const items = [
+      {
+        price: 1.5,
+        prices: [0.1, 1234.56],
+        totals: { a: { sum: 19.99 } },
+        day: "2026-05-27",
+        at: "20260527T223015",
+      },
+    ];
+    const { parallel, sequential } = await both(schema, items);
+    const { ok } = await SchemaBuilder.compile(schema).batchCreate(items, {
+      concurrency: 2,
+    });
+
+    assert.deepEqual(parallel, summary(sequential));
+    assert.ok(ok[0].price instanceof FCurrency);
+    assert.equal(ok[0].price.getValue(), 150);
+    assert.equal(ok[0].prices[1].getValue(), 123456);
+    assert.equal(ok[0].totals["a"].sum.getValue(), 1999);
+    assert.equal(ok[0].day.toString(), "2026-05-27");
+    assert.equal(ok[0].at.toString(), "20260527T223015");
   });
 
   it("respeita o locale de TypeField.configure()", async () => {

@@ -29,6 +29,7 @@ describe("data e hora compactas", () => {
         const instant = date.value.getValue().toISOString();
         assert.equal(instant, "2026-05-28T01:30:15.000Z");
         assert.equal(date.value.toString(), raw);
+        assert.equal(date.value.formatted(), "05/27/2026, 10:30 PM");
 
         const reloaded = type.assign<string>(date.value.toString());
         if (!reloaded.success) throw reloaded.error;

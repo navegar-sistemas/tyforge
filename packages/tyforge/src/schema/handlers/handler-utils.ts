@@ -30,6 +30,22 @@ export function resolveCreatableMethod(
 
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
+const MAX_KEY_LABEL_LENGTH = 64;
+// Control characters plus the Unicode line and paragraph separators.
+const UNSAFE_LABEL_CHARACTERS = /[\p{Cc}\u2028\u2029]/gu;
+
+/** The key comes from the input: it must not forge or flood a log line. */
+function keyLabel(key: string): string {
+  const label =
+    key.length > MAX_KEY_LABEL_LENGTH
+      ? `${key.slice(0, MAX_KEY_LABEL_LENGTH)}…`
+      : key;
+  return label.replace(
+    UNSAFE_LABEL_CHARACTERS,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 /** Validates every key and value of a map field, whatever validates a value. */
 export function executeMap(
   field: ICompiledField,
@@ -55,11 +71,12 @@ export function executeMap(
 
   for (const [mapKey, mapValue] of Object.entries(value)) {
     if (DANGEROUS_KEYS.has(mapKey)) continue;
+    const label = keyLabel(mapKey);
     if (validateKey) {
-      const keyResult = validateKey(mapKey, `${field.path}.key(${mapKey})`);
+      const keyResult = validateKey(mapKey, `${field.path}.key(${label})`);
       if (!keyResult.success) return keyResult;
     }
-    const itemPath = `${field.path}.${mapKey}`;
+    const itemPath = `${field.path}.${label}`;
     if (field.required && TypeGuard.isNullish(mapValue))
       return err(requiredError(itemPath));
     const valueResult = validateValue(mapValue, itemPath);

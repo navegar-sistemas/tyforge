@@ -238,7 +238,7 @@ const result = validator.create({
 });
 ```
 
-O erro inclui a chave: `usuarios.bia.nome`. O `expose` declarado dentro do objeto vale para cada valor do mapa, e as chaves são mantidas. As chaves `__proto__`, `constructor` e `prototype` são descartadas.
+O erro inclui a chave: `usuarios.bia.nome`. Caracteres de controle da chave aparecem escapados (`\u000a`), e uma chave com mais de 64 caracteres é cortada. O `expose` declarado dentro do objeto vale para cada valor do mapa, e as chaves são mantidas. As chaves `__proto__`, `constructor` e `prototype` são descartadas.
 
 ### Validação das chaves
 

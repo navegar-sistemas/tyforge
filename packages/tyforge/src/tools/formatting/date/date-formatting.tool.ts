@@ -9,7 +9,8 @@ export class ToolFormattingDateISO8601 {
     return num.toString().padStart(2, "0");
   }
 
-  private static toUTCMinus3(date: Date): Date {
+  /** Shifts the instant so that its UTC parts read as UTC-3. */
+  static toUTCMinus3(date: Date): Date {
     return new Date(date.getTime() - UTC_MINUS_3_OFFSET_MS);
   }
 

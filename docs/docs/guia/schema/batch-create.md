@@ -80,8 +80,8 @@ O programador decide quando paralelizar. Sem opções, executa sequencialmente c
 1. A thread principal divide os itens em chunks
 2. Cada worker thread recebe um chunk + schema serializado
 3. Workers compilam o schema localmente e validam seu chunk
-4. Resultados (primitivos + detalhes de erros) são enviados de volta para a thread principal
-5. A thread principal reconstroi instancias de TypeField via `assign()`
+4. Os valores já convertidos pelo `create()` (ex.: `FCurrency` em centavos) e os detalhes de erros são enviados de volta para a thread principal
+5. A thread principal reconstrói as instâncias de TypeField via `assign()`, sem repetir as regras de validação
 
 ### Notas importantes
 

@@ -1,4 +1,5 @@
 import { parentPort } from "node:worker_threads";
+import { ClassDomainModels } from "@tyforge/domain-models/class-domain-models.base";
 import { SchemaBuilder } from "./schema-build";
 import { decodeSchema } from "./batch-schema-codec";
 import type { TEncodedSchema } from "./batch-schema-codec";
@@ -105,7 +106,11 @@ if (parentPort) {
       }
       const result = compiled.create<unknown>(item);
       if (result.success) {
-        successes.push({ index: msg.startIndex + i, value: item });
+        // The converted value, not the raw item: FCurrency turns 1.5 into 150.
+        successes.push({
+          index: msg.startIndex + i,
+          value: ClassDomainModels.toPrimitives(result.value, "redacted"),
+        });
       } else {
         const errJson = result.error.toJSON();
         if (TypeGuard.isRecord(errJson)) {

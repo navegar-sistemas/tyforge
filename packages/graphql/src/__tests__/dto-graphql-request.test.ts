@@ -22,6 +22,9 @@ describe("DtoGraphQLRequest -- headers", () => {
     });
 
     assert.ok(isFailure(result));
-    assert.equal(Reflect.get(result.error, "field"), `headers.key(${name})`);
+    assert.equal(
+      Reflect.get(result.error, "field"),
+      "headers.key(X-Id\\u000d\\u000aX-Injected)",
+    );
   });
 });

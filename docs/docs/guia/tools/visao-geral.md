@@ -109,7 +109,7 @@ const staged = ToolGit.getStagedFiles(".ts");
 
 | Método | Retorno | Descrição |
 |--------|---------|-----------|
-| `getStagedFiles(ext?)` | `string[]` | Lista arquivos staged (Added, Copied, Modified) filtrados por extensão |
+| `getStagedFiles(ext?)` | `string[]` | Lista arquivos staged (Added, Copied, Modified) da pasta atual, com caminhos relativos a ela, filtrados por extensão |
 
 Usa `git diff --cached --name-only --diff-filter=ACM` internamente. Retorna array vazio se o comando falhar (ex: diretório não é um repositório git).
 

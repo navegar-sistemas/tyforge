@@ -6,6 +6,7 @@ import type {
 } from "./schema-types";
 import { Exceptions } from "@tyforge/exceptions/base.exceptions";
 import { Result } from "@tyforge/result";
+import { TypeField } from "@tyforge/type-fields/_base/type-field.base";
 import type { TAssignFn } from "./schema-types";
 import type { Runner } from "./schema-internal-types";
 import { SchemaCompiler } from "./schema-compiler";
@@ -89,11 +90,7 @@ export class SchemaBuilder {
         );
 
         if (concurrency > 1) {
-          const assignFn: TAssignFn<TSchema> = (data) => {
-            const r = runner(data, "", "assign");
-            SchemaBuilder.assertResultType<InferProps<TSchema>>(r);
-            return r;
-          };
+          const assignFn = SchemaBuilder.createRestoreFn(schema);
           const sequential = (): IBatchCreateResult<TSchema> =>
             SchemaBuilder.runSequential<TSchema>(items, runner);
           return import("./batch-parallel")
@@ -118,6 +115,31 @@ export class SchemaBuilder {
 
         return SchemaBuilder.runSequential(items, runner);
       },
+    };
+  }
+
+  /**
+   * Rebuilds the values that a worker already validated and converted.
+   * The rules are off: applying the assign rules to a value accepted by
+   * create() could reject or change it.
+   */
+  private static createRestoreFn<TSchema extends ISchema>(
+    schema: TSchema,
+  ): TAssignFn<TSchema> {
+    const restore = new SchemaRunner().createExecuteFn(
+      schema,
+      new SchemaCompiler(SchemaBuilder._maxDepth, "none"),
+    );
+    return (data) => {
+      const { assignLevel } = TypeField;
+      TypeField.assignLevel = "none";
+      try {
+        const result = restore(data, "", "assign");
+        SchemaBuilder.assertResultType<InferProps<TSchema>>(result);
+        return result;
+      } finally {
+        TypeField.assignLevel = assignLevel;
+      }
     };
   }
 

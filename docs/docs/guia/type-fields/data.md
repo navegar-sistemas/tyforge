@@ -87,6 +87,8 @@ data.toString(); // "2024-01-15"
 
 `FDateISODate` e `FDateISOCompact` representam um dia do calendário, sem fuso: `toString()` e `formatted()` devolvem o mesmo dia em qualquer servidor.
 
+`FDateTimeISOCompact` e `FDateTimeISOFullCompact` usam sempre UTC-3: a leitura, `toString()` e `formatted()` mostram a mesma hora em qualquer servidor.
+
 ---
 
 ## FDateISOCompact

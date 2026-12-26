@@ -146,7 +146,13 @@ describe("keyType padrão (FMapKey)", () => {
     ["valor simples", simple, "x"],
     ["schema aninhado", inner, { name: "x" }],
   ] as const;
-  const badKeys = ["", " a", "a\nb", "a\u0000b", "x".repeat(256)];
+  const badKeys = [
+    ["", ""],
+    [" a", " a"],
+    ["a\nb", "a\\u000ab"],
+    ["a\u0000b", "a\\u0000b"],
+    ["x".repeat(256), `${"x".repeat(64)}…`],
+  ];
 
   for (const [label, schema, value] of cases) {
     it(`create() recusa só chave inválida em ${label}`, () => {
@@ -155,16 +161,16 @@ describe("keyType padrão (FMapKey)", () => {
 
       if (isFailure(result)) throw result.error;
       assert.deepEqual(JSON.parse(JSON.stringify(result.value)), good);
-      for (const key of badKeys) {
+      for (const [key, shown] of badKeys) {
         assert.equal(
           failedField(run(schema, "create", { labels: { [key]: value } })),
-          `labels.key(${key})`,
+          `labels.key(${shown})`,
         );
       }
     });
 
     it(`assign() lê chaves já gravadas em ${label}`, () => {
-      for (const key of badKeys) {
+      for (const [key] of badKeys) {
         const input = { labels: { [key]: value } };
         const result = run(schema, "assign", input);
 
@@ -222,5 +228,25 @@ describe("keyType padrão (FMapKey)", () => {
     const keyOnly: TAccepts<{ type: TString; keyType: TString }> = false;
 
     assert.deepEqual([withoutKey, withKey, keyOnly], [true, true, false]);
+  });
+});
+
+describe("chave no caminho do erro", () => {
+  it("escapa e corta a chave também quando o valor é o inválido", () => {
+    const schema = {
+      labels: { type: FString, isMap: true },
+    } satisfies ISchema;
+    const cases = [
+      ["a\r\nb", "labels.a\\u000d\\u000ab"],
+      ["a\u2028b", "labels.a\\u2028b"],
+      ["x".repeat(64), `labels.${"x".repeat(64)}`],
+      ["x".repeat(65), `labels.${"x".repeat(64)}…`],
+    ];
+
+    for (const [key, path] of cases) {
+      const result = run(schema, "assign", { labels: { [key]: 1 } });
+
+      assert.equal(failedField(result), path);
+    }
   });
 });

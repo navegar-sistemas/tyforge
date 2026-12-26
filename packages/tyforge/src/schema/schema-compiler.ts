@@ -7,7 +7,11 @@ import { EFieldKind } from "./schema-internal-types";
 import { SchemaRunner } from "./schema-runner";
 
 export class SchemaCompiler {
-  constructor(private readonly maxDepth: number) {}
+  /** `forcedLevel` replaces every level of the schema and of TypeField. */
+  constructor(
+    private readonly maxDepth: number,
+    private readonly forcedLevel?: TValidationLevel,
+  ) {}
 
   compile(
     schema: Record<string, unknown>,
@@ -30,7 +34,12 @@ export class SchemaCompiler {
         const target = entry.type;
         const isArray = entry.isArray === true;
         const isMap = entry.isMap === true;
-        const levels = SchemaCompiler.extractValidateLevels(entry);
+        const levels = this.forcedLevel
+          ? {
+              assignValidateLevel: this.forcedLevel,
+              createValidateLevel: this.forcedLevel,
+            }
+          : SchemaCompiler.extractValidateLevels(entry);
 
         if (isMap && SchemaCompiler.isCreatable(target)) {
           fields.push(
