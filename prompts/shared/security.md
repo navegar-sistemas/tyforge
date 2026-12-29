@@ -336,7 +336,9 @@ class ApiPagamentos extends ServiceHttp {
     const token = await secureStore.get("auth_token");
     if (!token) return ok({});
     // FString aceita no máximo 255 caracteres
-    return ok({ "Authorization": FString.createOrThrow(`Bearer ${token}`) });
+    const authorization = FString.create(`Bearer ${token}`, "Authorization");
+    if (isFailure(authorization)) return authorization;
+    return ok({ Authorization: authorization.value });
   }
 
   // Override para habilitar DNS validation no backend (Node.js)

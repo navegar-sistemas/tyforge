@@ -74,8 +74,11 @@ abstract class DomainEvent<
 ## Exemplo completo
 
 ```typescript
-import { Aggregate, DomainEvent, FId, FString, FInt } from "tyforge";
-import type { IEntityProps } from "tyforge";
+import {
+  Aggregate, DomainEvent, ExceptionBusiness, FId, FString, FInt,
+  err, isSuccess, ok,
+} from "tyforge";
+import type { Exceptions, IEntityProps, Result } from "tyforge";
 
 // 1. Defina o evento de domínio
 interface TEventPedidoCriadoPayload extends Record<string, unknown> {
@@ -125,7 +128,12 @@ class Pedido extends Aggregate<IPedidoProps, IPedidoJson> {
     this.total = props.total;
   }
 
-  static criar(props: IPedidoProps): Pedido {
+  static create(props: IPedidoProps): Result<Pedido, Exceptions> {
+    // Regra de negócio: a falha volta no Result, sem throw
+    if (props.total.getValue() <= 0) {
+      return err(ExceptionBusiness.invalidBusinessRule("Total deve ser positivo"));
+    }
+
     const pedido = new Pedido(props);
 
     // Emitir evento de domínio
@@ -135,34 +143,38 @@ class Pedido extends Aggregate<IPedidoProps, IPedidoJson> {
       total: pedido.total.getValue(),
     }));
 
-    return pedido;
+    return ok(pedido);
   }
 }
 
 // 4. Use o Aggregate
-const pedido = Pedido.criar({
+const result = Pedido.create({
   id: FId.generate(),
   cliente: FString.createOrThrow("Maria Silva"),
   total: FInt.createOrThrow(15000),
 });
 
-// Acessar eventos pendentes
-const eventos = pedido.getDomainEvents();
-console.log(eventos.length); // 1
-console.log(eventos[0].eventName.getValue()); // "pedido.criado"
-console.log(eventos[0].toJSON());
-// {
-//   id: "uuid-v7",
-//   eventName: "pedido.criado",
-//   occurredAt: "2024-01-15T10:30:00.000Z",
-//   version: "1.0.0",
-//   payload: { pedidoId: "...", clienteNome: "Maria Silva", total: 15000 },
-//   queueName: "pedidos.criado"
-// }
+if (isSuccess(result)) {
+  const pedido = result.value;
 
-// Limpar após publicação
-pedido.clearDomainEvents();
-pedido.getDomainEvents().length; // 0
+  // Acessar eventos pendentes
+  const eventos = pedido.getDomainEvents();
+  console.log(eventos.length); // 1
+  console.log(eventos[0].eventName.getValue()); // "pedido.criado"
+  console.log(eventos[0].toJSON());
+  // {
+  //   id: "uuid-v7",
+  //   eventName: "pedido.criado",
+  //   occurredAt: "2024-01-15T10:30:00.000Z",
+  //   version: "1.0.0",
+  //   payload: { pedidoId: "...", clienteNome: "Maria Silva", total: 15000 },
+  //   queueName: "pedidos.criado"
+  // }
+
+  // Limpar após publicação
+  pedido.clearDomainEvents();
+  pedido.getDomainEvents().length; // 0
+}
 ```
 
 ## Fluxo típico de domain events

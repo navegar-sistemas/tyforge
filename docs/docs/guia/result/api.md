@@ -411,6 +411,8 @@ const comFalhas = allSettled([ok(1), err('inválido'), err('ausente')]);
 
 Converte um Result para uma Promise. Sucesso vira `Promise.resolve(value)` e falha vira `Promise.reject(error)`. Se o erro não for uma instância de `Error`, ele será convertido automaticamente.
 
+A rejeição equivale a um `throw`: quem recebe a Promise perde o tipo do erro. Use só para entregar o valor a uma API externa que exige Promise. Entre as camadas da aplicação, repasse o próprio Result.
+
 ```typescript
 function toPromise<T, E>(result: Result<T, E>): Promise<T>
 ```
@@ -431,9 +433,9 @@ try {
   if (e instanceof Error) console.log(e.message); // 'operação falhou'
 }
 
-// Integração com async/await
-async function buscarUsuario(id: string): Promise<Usuario> {
-  const resultado = await repositorio.findById(id);
-  return toPromise(resultado); // converte Result para Promise
-}
+// API externa que exige uma função que retorna Promise
+bibliotecaDeCache.registrar('usuarios', async () => {
+  const resultado = await repositorio.findAll();
+  return toPromise(resultado);
+});
 ```

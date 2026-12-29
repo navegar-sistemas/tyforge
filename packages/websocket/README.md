@@ -12,7 +12,7 @@ npm install @tyforge/websocket tyforge
 
 ```typescript
 import { ServiceWebSocket } from "@tyforge/websocket";
-import { ok } from "tyforge/result";
+import { ok, isFailure } from "tyforge/result";
 import { FString, FBoolean, FUrlOrigin } from "tyforge/type-fields";
 
 class ChatService extends ServiceWebSocket {
@@ -24,8 +24,9 @@ class ChatService extends ServiceWebSocket {
   }
 
   async start() {
-    await this.connect({ authenticated: FBoolean.createOrThrow(true), reconnect: FBoolean.createOrThrow(true) });
-    this.subscribe(FString.createOrThrow("messages"), (data) => console.log(data));
+    const connected = await this.connect({ authenticated: FBoolean.createOrThrow(true), reconnect: FBoolean.createOrThrow(true) });
+    if (isFailure(connected)) return connected;
+    return this.subscribe(FString.createOrThrow("messages"), (data) => console.log(data));
   }
 }
 ```

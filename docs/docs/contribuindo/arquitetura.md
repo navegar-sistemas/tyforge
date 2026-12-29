@@ -75,13 +75,18 @@ Referências no sentido contrário: `schema/` usa os tipos `Entity` e `IEntityPr
 
 ### Result over throw
 
-Caminhos quentes (hot paths) utilizam `Result<T, E>` para controle de fluxo. Exceções via `throw` são reservadas exclusivamente para os métodos `createOrThrow`, destinados a contextos onde o chamador prefere capturar via try/catch.
+Toda falha esperada volta em um `Result<T, E>`. No framework, `throw` fica restrito a dois casos:
+
+- **`createOrThrow()`**, para valores fixos no código ou já validados.
+- **Erro de programação**, que não é um dado inválido: schema mal definido, `maxDepth` inválido, lote acima do limite do `batchCreate()` ou `_classInfo` ausente.
+
+O código que consome o TyForge segue o mesmo padrão, inclusive nos UseCases. Lá, `throw` é uma flexibilização pontual, registrada em ADR. Veja [Flexibilizações e ADR](/guia/flexibilizacoes).
 
 ```typescript
-// Hot path — retorna Result
+// Padrão — retorna Result
 const result = FEmail.create("usuario@email.com");
 
-// Conveniência — lança exceção se falhar
+// Valor fixo no código — lança exceção se falhar
 const email = FEmail.createOrThrow("usuario@email.com");
 ```
 
@@ -147,7 +152,7 @@ packages/tyforge/src/
 | `schema/` | `SchemaBuilder` com método `compile()`, `composeSchema()`, tipos de inferência `InferJson` e `InferProps`, batch processing |
 | `domain-models/` | Classes base `Entity`, `ValueObject`, `Aggregate` (com domain events), `Dto`, `DtoReq`, `DtoRes`, `DomainEvent`, `DomainEventDispatcher` e `RepositoryCrud<T>`, com `findAll(params?: IPaginationParams)` retornando `Paginated<T>` |
 | `domain/` | `Specification`, `Repository`, `RepositoryRead`, `RepositoryWrite`, `IPolicy`, `IFactory`, `IDomainService`, `ISoftDeletable`, `IVersioned` |
-| `application/` | `UseCase` (recebe Dto, retorna domain model), `IMapper` (conversão Domain/Persistência), CQRS, `Saga`, `IntegrationEvent`, `IEventBus` e outros |
+| `application/` | `UseCase` (recebe Dto, retorna `Result` com domain model), `IMapper` (conversão Domain/Persistência), CQRS, `Saga`, `IntegrationEvent`, `IEventBus` e outros |
 | `infrastructure/` | `ServiceBase`, `IUnitOfWork`, `IOutbox`, `IRetryPolicy`, `ICircuitBreaker`, `IAuditLog`, `IIdempotencyKey`, `ICorrelationContext` |
 | `common/` | `Paginated`, `IPaginationParams`, `Optional`, `ILogger`, `IDateTimeProvider` |
 | `constants/` | `OHttpStatus` |

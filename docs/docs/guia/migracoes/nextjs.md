@@ -401,11 +401,15 @@ export type IRepositoryUser = Pick<RepositoryCrud<User>, "findById" | "create">;
 ```typescript
 // src/modules/user/application/use-cases/register-user.use-case.ts
 import { UseCase, isFailure } from "tyforge";
+import type { Exceptions, Result, ResultPromise } from "tyforge";
 import { User } from "../../domain/user.aggregate";
 import type { DtoReqCreateUser } from "../dtos/dto-req-create-user";
 import type { IRepositoryUser } from "../../domain/repository-user.interface";
 
-export class RegisterUserUseCase extends UseCase<DtoReqCreateUser, User> {
+export class RegisterUserUseCase extends UseCase<
+  DtoReqCreateUser,
+  Result<User, Exceptions>
+> {
   protected readonly _classInfo = {
     name: "RegisterUserUseCase",
     version: "1.0.0",
@@ -416,28 +420,27 @@ export class RegisterUserUseCase extends UseCase<DtoReqCreateUser, User> {
     super();
   }
 
-  async execute(dto: DtoReqCreateUser): Promise<User> {
+  async execute(dto: DtoReqCreateUser): ResultPromise<User, Exceptions> {
     const userResult = User.create({
       name: dto.name,
       email: dto.email,
       age: dto.age,
     });
-    if (isFailure(userResult)) throw userResult.error;
+    if (isFailure(userResult)) return userResult;
 
-    const user = userResult.value;
+    const saveResult = await this.repository.create(userResult.value);
+    if (isFailure(saveResult)) return saveResult;
 
-    const saveResult = await this.repository.create(user);
-    if (isFailure(saveResult)) throw saveResult.error;
-
-    return user;
+    return userResult;
   }
 }
 ```
 
 **Por que assim:**
 - Recebe DTO já validado e repassa os TypeFields ao Aggregate — nunca primitivos
-- Retorna domain model — nunca primitivos
-- `throw` na fronteira da aplicação — converte `Result` error em exception
+- Retorna `Result` com domain model — nunca primitivos
+- Falha do Aggregate ou do Repository é repassada com `return`, e a assinatura mostra que o caso de uso pode falhar
+- `throw` não é o padrão. Se uma regra de negócio exigir, registre em um ADR: veja [Flexibilizações e ADR](../flexibilizacoes.md)
 - Repository injetado via constructor (Dependency Inversion)
 - `_classInfo` obrigatório em toda classe concreta
 
@@ -555,7 +558,7 @@ export class RepositoryUserPrisma implements IRepositoryUser {
 ```typescript
 // src/app/api/users/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { Exceptions, OHttpStatus, isFailure } from "tyforge";
+import { OHttpStatus, isFailure } from "tyforge";
 import { DtoReqCreateUser } from "@/modules/user/application/dtos/dto-req-create-user";
 import { DtoResUserProfile } from "@/modules/user/application/dtos/dto-res-user-profile";
 import { RegisterUserUseCase } from "@/modules/user/application/use-cases/register-user.use-case";
@@ -575,38 +578,29 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  try {
-    // 3. Execute use case
-    const repository = new RepositoryUserPrisma(prisma);
-    const useCase = new RegisterUserUseCase(repository);
-    const user = await useCase.execute(dtoResult.value);
-
-    // 4. Map to response DTO
-    const responseResult = DtoResUserProfile.fromDomain(user);
-    if (isFailure(responseResult)) {
-      return NextResponse.json(
-        { error: "Internal error" },
-        { status: OHttpStatus.INTERNAL_SERVER_ERROR },
-      );
-    }
-
-    // 5. Public output (email becomes "[REDACTED]")
-    const responseBody = responseResult.value.toJSON();
-    return NextResponse.json(responseBody, { status: OHttpStatus.CREATED });
-
-  } catch (error) {
-    // 6. Handle domain/application exceptions
-    if (error instanceof Exceptions) {
-      return NextResponse.json(
-        { error: error.detail },
-        { status: error.status },
-      );
-    }
+  // 3. Execute use case
+  const repository = new RepositoryUserPrisma(prisma);
+  const useCase = new RegisterUserUseCase(repository);
+  const userResult = await useCase.execute(dtoResult.value);
+  if (isFailure(userResult)) {
     return NextResponse.json(
-      { error: "Internal server error" },
+      { error: userResult.error.detail },
+      { status: userResult.error.status },
+    );
+  }
+
+  // 4. Map to response DTO
+  const responseResult = DtoResUserProfile.fromDomain(userResult.value);
+  if (isFailure(responseResult)) {
+    return NextResponse.json(
+      { error: "Internal error" },
       { status: OHttpStatus.INTERNAL_SERVER_ERROR },
     );
   }
+
+  // 5. Public output (email becomes "[REDACTED]")
+  const responseBody = responseResult.value.toJSON();
+  return NextResponse.json(responseBody, { status: OHttpStatus.CREATED });
 }
 ```
 
@@ -616,7 +610,8 @@ export async function POST(request: NextRequest) {
 - `DtoReqCreateUser.create(body)` valida input desconhecido
 - `DtoResUserProfile.fromDomain(user)` monta a resposta
 - `toJSON()` troca campos `expose: "private"` (email) por `"[REDACTED]"`
-- Exceptions do domain são capturadas e convertidas em HTTP response, com o `status` da própria exception
+- A falha do use case chega no `Result` e vira HTTP response, com o `status` da própria exception
+- Sem try/catch para falhas esperadas. Um erro lançado é inesperado e fica com o tratamento de erros do Next.js
 
 ---
 
@@ -632,7 +627,7 @@ HTTP POST /api/users { name: "João", email: "joao@test.com", age: 25 }
      │       ├── TypeGuard.isString → narrowing + trim
      │       └── validateRules → minLength, maxLength, regex
      │
-     ├── RegisterUserUseCase.execute(dto)
+     ├── RegisterUserUseCase.execute(dto) → Result<User>
      │   ├── User.create({ name, email, age }) → TypeFields from the DTO
      │   │   ├── Business rules: age >= 18
      │   │   ├── FId.generate() → UUID v7
@@ -733,7 +728,8 @@ npx tyforge-guard --init
 
 - [ ] Criar DTOs de request (`DtoReqCreateUser`)
 - [ ] Criar DTOs de response (`DtoResUserProfile`)
-- [ ] Criar Use Cases que recebem DTOs e retornam domain models
+- [ ] Criar Use Cases que recebem DTOs e retornam `Result` com domain models
+- [ ] Registrar em ADR qualquer `throw` em Use Case
 - [ ] Criar Mappers para conversão Domain ↔ Persistência
 - [ ] Definir interfaces de Repository no domain
 
@@ -747,7 +743,7 @@ npx tyforge-guard --init
 
 - [ ] Controllers finos: parse → validate → execute → respond
 - [ ] Usar `toJSON()` para respostas
-- [ ] Capturar `Exceptions` e converter em HTTP status
+- [ ] Converter `result.error` em resposta HTTP, com o `status` da exception
 - [ ] Zero lógica de negócio nos controllers
 
 ### Fase 6: Qualidade
@@ -828,7 +824,25 @@ throw new Error("Invalid age");
 return err(ExceptionBusiness.invalidBusinessRule("Invalid age"));
 ```
 
-### 6. Mapper montando DTO de response
+### 6. throw como padrão no use case
+
+```typescript
+// ERRADO — a falha some da assinatura
+async execute(dto: DtoReqCreateUser): Promise<User> {
+  const user = User.create(dto);
+  if (isFailure(user)) throw user.error;
+  return user.value;
+}
+
+// CORRETO — a falha volta no Result
+async execute(dto: DtoReqCreateUser): ResultPromise<User, Exceptions> {
+  const user = User.create(dto);
+  if (isFailure(user)) return user;
+  return this.repository.create(user.value);
+}
+```
+
+### 7. Mapper montando DTO de response
 
 ```typescript
 // ERRADO — mapper não deveria montar DTOs
@@ -877,3 +891,4 @@ export function validateForm(data: unknown) {
 - [Exemplos](https://github.com/navegar-sistemas/tyforge/tree/main/examples)
 - [Documentação de TypeFields](../type-fields/visao-geral.md)
 - [Documentação de Config](../config/configuracao-global.md)
+- [Flexibilizações e ADR](../flexibilizacoes.md)

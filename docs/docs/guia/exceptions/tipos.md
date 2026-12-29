@@ -338,7 +338,7 @@ const data = ExceptionDate.invalid("nascimento");
 
 ## Uso com Result pattern
 
-As exceções são tipicamente encapsuladas em `Result` via o helper `err()`:
+O padrão é devolver a exceção em um `Result`, com o helper `err()`, em vez de lançá-la com `throw`:
 
 ```typescript
 import { err, ok, Result } from "tyforge";

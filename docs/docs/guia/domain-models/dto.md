@@ -93,70 +93,79 @@ O `status` é obrigatório no `DtoRes` e não existe no `DtoReq`; os demais camp
 
 ## Exemplo
 
+O Dto recebe os dados brutos do request, valida com o `SchemaBuilder` e retorna um `Result`. Se a validação falhar, o Dto não é criado:
+
 ```typescript
-import { DtoReq, FString, FId } from "tyforge";
-import type { TDtoReqProps, TDtoReqPropsJson } from "tyforge";
+import {
+  DtoReq, FEmail, FId, FString, SchemaBuilder, isFailure, isSuccess, ok,
+} from "tyforge";
+import type {
+  Exceptions, ISchema, InferJson, InferProps, Result,
+} from "tyforge";
 
-// 1. Defina os tipos
-interface IDtoReqCriarUsuarioProps extends TDtoReqProps {
+// 1. Defina o schema e infira os tipos
+const criarUsuarioSchema = {
   body: {
-    nome: FString;
-    email: FString;
-  };
+    nome: { type: FString },
+    email: { type: FEmail },
+  },
   params: {
-    tenantId: FId;
-  };
-}
+    tenantId: { type: FId },
+  },
+} satisfies ISchema;
 
-interface IDtoReqCriarUsuarioJson extends TDtoReqPropsJson {
-  body: {
-    nome: string;
-    email: string;
-  };
-  params: {
-    tenantId: string;
-  };
-}
+type TDtoReqCriarUsuarioProps = InferProps<typeof criarUsuarioSchema>;
+type TDtoReqCriarUsuarioJson = InferJson<typeof criarUsuarioSchema>;
+
+const criarUsuarioValidator = SchemaBuilder.compile(criarUsuarioSchema);
 
 // 2. Implemente o Dto
-class DtoReqCriarUsuario extends DtoReq<IDtoReqCriarUsuarioProps, IDtoReqCriarUsuarioJson> {
+class DtoReqCriarUsuario extends DtoReq<TDtoReqCriarUsuarioProps, TDtoReqCriarUsuarioJson> {
   protected readonly _classInfo = {
     name: "DtoReqCriarUsuario",
     version: "1.0.0",
     description: "DTO para criação de usuário",
   };
 
-  body: { nome: FString; email: FString };
-  params: { tenantId: FId };
+  readonly body: TDtoReqCriarUsuarioProps["body"];
+  readonly params: TDtoReqCriarUsuarioProps["params"];
 
-  private constructor(props: IDtoReqCriarUsuarioProps) {
+  private constructor(props: TDtoReqCriarUsuarioProps) {
     super();
     this.body = props.body;
     this.params = props.params;
   }
 
-  static create(props: IDtoReqCriarUsuarioProps): DtoReqCriarUsuario {
-    return new DtoReqCriarUsuario(props);
+  static create<T = TDtoReqCriarUsuarioJson>(data: T): Result<DtoReqCriarUsuario, Exceptions> {
+    const result = criarUsuarioValidator.create(data);
+    if (isFailure(result)) return result;
+    return ok(new DtoReqCriarUsuario(result.value));
   }
 }
 
 // 3. Use o Dto
 const dto = DtoReqCriarUsuario.create({
-  body: {
-    nome: FString.createOrThrow("Maria Silva"),
-    email: FString.createOrThrow("maria@email.com"),
-  },
-  params: {
-    tenantId: FId.generate(),
-  },
+  body: { nome: "Maria Silva", email: "maria@email.com" },
+  params: { tenantId: FId.generateId() },
 });
 
-// Serializar — TypeFields são desembrulhados automaticamente
-const json = dto.toJSON();
-// {
-//   body: { nome: "Maria Silva", email: "maria@email.com" },
-//   params: { tenantId: "uuid-aqui" }
-// }
+if (isSuccess(dto)) {
+  // Serializar — TypeFields são desembrulhados automaticamente
+  const json = dto.value.toJSON();
+  // {
+  //   body: { nome: "Maria Silva", email: "maria@email.com" },
+  //   params: { tenantId: "uuid-aqui" }
+  // }
+}
+
+const invalido = DtoReqCriarUsuario.create({
+  body: { nome: "Maria Silva", email: "inválido" },
+  params: { tenantId: FId.generateId() },
+});
+
+if (isFailure(invalido)) {
+  console.log(invalido.error.field); // "body.email"
+}
 ```
 
 ## Comparação
@@ -165,22 +174,4 @@ Por herdar de `ValueObject`, o Dto utiliza comparação estrutural de todos os c
 
 ```typescript
 dto1.equals(dto2); // true se todos os campos forem idênticos
-```
-
-## Relação com Schema Builder
-
-Dtos podem ser combinados com o `SchemaBuilder` para validar dados de entrada e construir o Dto de forma segura:
-
-```typescript
-import { SchemaBuilder, FString, FEmail } from 'tyforge';
-import type { ISchema } from 'tyforge';
-
-const schema = {
-  nome:  { type: FString, required: true },
-  email: { type: FEmail, required: true },
-} satisfies ISchema;
-
-const validator = SchemaBuilder.compile(schema);
-const result = validator.create(requestBody);
-// Result com TypeFields validados, prontos para construir o Dto
 ```

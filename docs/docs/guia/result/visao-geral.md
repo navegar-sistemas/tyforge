@@ -177,7 +177,7 @@ allSettled([ok(1), err("x"), err("y")]); // => err(["x", "y"])
 
 ### toPromise
 
-Converte o Result em Promise: sucesso resolve com o valor, falha rejeita com o erro:
+Converte o Result em Promise: sucesso resolve com o valor, falha rejeita com o erro. A rejeição equivale a um `throw`, então use só para entregar o valor a uma API externa que exige Promise:
 
 ```typescript
 import { ok, toPromise } from "tyforge";
@@ -208,7 +208,9 @@ O Result pattern permeia todo o framework:
 
 - **TypeFields**: `FString.create()`, `FEmail.create()`, `FInt.create()` — todos retornam `Result<TInstance, ExceptionValidation>`.
 - **SchemaBuilder**: `validator.create()` e `validator.assign()` retornam `Result<InferProps<T>, Exceptions>`.
-- **Domain Models**: os métodos `create()` e `assign()` das suas subclasses de `Entity`, `ValueObject` e `Aggregate` retornam Result.
+- **Domain Models**: os métodos `create()` e `assign()` das suas subclasses de `Entity`, `ValueObject`, `Aggregate` e `Dto` retornam Result.
+- **Repository e Mapper**: todos os métodos retornam Result.
+- **UseCase**: o `execute()` retorna `ResultPromise`. `throw` é uma flexibilização, registrada em [ADR](/guia/flexibilizacoes).
 
 ```typescript
 import { FEmail, SchemaBuilder, isSuccess } from "tyforge";
@@ -230,3 +232,5 @@ if (isSuccess(schemaResult)) { /* ... */ }
 ## Próximos passos
 
 - [API completa do Result](/guia/result/api)
+- [Exceptions](/guia/exceptions/visao-geral) — os erros devolvidos no Result
+- [Flexibilizações e ADR](/guia/flexibilizacoes) — quando o padrão não atende

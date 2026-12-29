@@ -571,34 +571,117 @@ describe("10 — UseCase", () => {
     }
   }
 
-  class RegisterUseCase extends UseCase<DtoRegister, UserAgg> {
+  class RegisterUseCase extends UseCase<DtoRegister, Result<UserAgg, Exceptions>> {
     protected readonly _classInfo = { name: "RegisterUser", version: "1.0.0", description: "Registra" };
-    async execute(dto: DtoRegister): Promise<UserAgg> {
-      const result = UserAgg.create(dto);
-      if (isFailure(result)) throw result.error;
-      return result.value;
+    async execute(dto: DtoRegister): ResultPromise<UserAgg, Exceptions> {
+      return UserAgg.create(dto);
     }
   }
 
-  it("UseCase recebe Dto e retorna Aggregate", async () => {
+  it("UseCase recebe Dto e retorna Result com Aggregate", async () => {
     const dto = DtoRegister.create({ name: "Maria", email: "maria@test.com", age: 28 });
     assertSuccess(dto);
     const uc = new RegisterUseCase();
-    const user = await uc.execute(dto.value);
-    assert.equal(user.name.getValue(), "Maria");
-    assert.ok(user.id);
+    const result = await uc.execute(dto.value);
+    assertSuccess(result);
+    assert.equal(result.value.name.getValue(), "Maria");
+    assert.ok(result.value.id);
   });
 
-  it("UseCase propaga erro de negócio via throw", async () => {
+  it("UseCase devolve erro de negócio no Result, sem throw", async () => {
     const dto = DtoRegister.create({ name: "Menor", email: "menor@test.com", age: 15 });
     assertSuccess(dto);
     const uc = new RegisterUseCase();
-    await assert.rejects(() => uc.execute(dto.value), (e) => e instanceof Exceptions);
+    const result = await uc.execute(dto.value);
+    assertFailure(result);
+    assert.ok(result.error instanceof ExceptionBusiness);
+    assert.equal(result.error.code, "BUSINESS_INVALID_RULE");
   });
 
   it("DTO rejeita input inválido antes do UseCase", () => {
     const dto = DtoRegister.create({ name: "", email: "invalid", age: 0 });
     assertFailure(dto);
+  });
+});
+
+// ── UseCase com throw contido (docs: flexibilizações e ADR) ─────
+
+describe("UseCase — throw contido em transação", () => {
+  class DatabaseFake {
+    balance = 100;
+
+    // Commits when the callback resolves, rolls back when it throws
+    async transaction<T>(work: () => Promise<T>): Promise<T> {
+      const snapshot = this.balance;
+      try {
+        return await work();
+      } catch (error) {
+        this.balance = snapshot;
+        throw error;
+      }
+    }
+
+    debit(amount: number): Result<number, Exceptions> {
+      this.balance -= amount;
+      return ok(this.balance);
+    }
+  }
+
+  type TCredit = () => Result<number, Exceptions>;
+
+  class TransferMoney extends UseCase<FInt, Result<number, Exceptions>> {
+    protected readonly _classInfo = { name: "TransferMoney", version: "1.0.0", description: "Transfere" };
+    constructor(private readonly database: DatabaseFake, private readonly credit: TCredit) { super(); }
+
+    async execute(amount: FInt): ResultPromise<number, Exceptions> {
+      try {
+        const balance = await this.database.transaction(async () => {
+          const debit = this.database.debit(amount.getValue());
+          if (isFailure(debit)) throw debit.error;
+          const credit = this.credit();
+          if (isFailure(credit)) throw credit.error;
+          return debit.value;
+        });
+        return ok(balance);
+      } catch (error) {
+        if (error instanceof Exceptions) return err(error);
+        throw error;
+      }
+    }
+  }
+
+  it("confirma o débito quando o crédito funciona", async () => {
+    const database = new DatabaseFake();
+    const result = await new TransferMoney(database, () => ok(30)).execute(FInt.createOrThrow(30));
+    assertSuccess(result);
+    assert.equal(database.balance, 70);
+  });
+
+  it("desfaz o débito quando o crédito falha e devolve a falha no Result", async () => {
+    const database = new DatabaseFake();
+    const failure = ExceptionBusiness.limitExceeded();
+    const result = await new TransferMoney(database, () => err(failure)).execute(FInt.createOrThrow(30));
+    assertFailure(result);
+    assert.equal(result.error, failure);
+    assert.equal(database.balance, 100);
+  });
+
+  it("deixa passar o erro inesperado", async () => {
+    const database = new DatabaseFake();
+    const bug = new TypeError("bug");
+    const useCase = new TransferMoney(database, () => { throw bug; });
+    await assert.rejects(() => useCase.execute(FInt.createOrThrow(30)), bug);
+    assert.equal(database.balance, 100);
+  });
+
+  it("retornar err() dentro do callback confirmaria o débito", async () => {
+    const database = new DatabaseFake();
+    const result = await database.transaction(async () => {
+      database.debit(30);
+      return err(ExceptionBusiness.limitExceeded());
+    });
+    assertFailure(result);
+    assert.equal(database.balance, 70);
   });
 });
 

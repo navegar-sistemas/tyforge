@@ -22,9 +22,10 @@ O pacote `@tyforge/websocket` fornece uma classe base abstrata `ServiceWebSocket
 ## Criando um cliente WebSocket
 
 ```typescript
-import { ServiceWebSocket, ExceptionWebSocket } from "@tyforge/websocket";
-import { ok, isFailure } from "tyforge/result";
+import { ServiceWebSocket } from "@tyforge/websocket";
+import { ok } from "tyforge/result";
 import { FString, FInt, FBoolean, FUrlOrigin } from "tyforge/type-fields";
+import type { TWebSocketResult } from "@tyforge/websocket";
 import type { Result } from "tyforge/result";
 import type { Exceptions } from "tyforge/exceptions";
 
@@ -36,22 +37,17 @@ class ChatService extends ServiceWebSocket {
     return ok({ "Authorization": FString.createOrThrow("Bearer my-token") });
   }
 
-  async connectToChat(): Promise<void> {
-    const result = await this.connect({
+  connectToChat(): TWebSocketResult<FString> {
+    return this.connect({
       authenticated: FBoolean.createOrThrow(true),
       timeout: FInt.createOrThrow(5000),
       reconnect: FBoolean.createOrThrow(true),
       maxReconnectAttempts: FInt.createOrThrow(5),
     });
-    if (isFailure(result)) throw result.error;
   }
 
-  async sendMessage(text: string): Promise<void> {
-    const result = await this.send(
-      FString.createOrThrow("chat.message"),
-      { text },
-    );
-    if (isFailure(result)) throw result.error;
+  sendMessage(text: string): TWebSocketResult<void> {
+    return this.send(FString.createOrThrow("chat.message"), { text });
   }
 
   onMessage(handler: (data: Record<string, unknown>) => void): Result<FString, Exceptions> {
@@ -59,6 +55,8 @@ class ChatService extends ServiceWebSocket {
   }
 }
 ```
+
+Os métodos devolvem o `Result` do cliente: quem chama trata a falha com `isFailure()`, sem try/catch.
 
 Chame `subscribe()` depois do `connect()`: sem conexão, ele retorna `ExceptionWebSocket.subscriptionFailed()`. O valor de sucesso é o identificador da inscrição, usado no `unsubscribe()`.
 

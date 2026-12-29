@@ -28,7 +28,7 @@ Para usar, crie uma classe concreta que estenda `ServiceHttp` e implemente `_cla
 
 ```typescript
 import { ServiceHttp, ExceptionHttp } from "@tyforge/http";
-import { ok, err } from "tyforge/result";
+import { ok, err, isFailure } from "tyforge/result";
 import { FBoolean, FString, FUrlOrigin, FUrlPath } from "tyforge/type-fields";
 import type { THttpResult } from "@tyforge/http";
 import type { Result } from "tyforge/result";
@@ -41,7 +41,9 @@ class PaymentGatewayClient extends ServiceHttp {
   protected async getAuthHeaders(): Promise<Result<Record<string, FString>, Exceptions>> {
     const token = await this.fetchToken();
     if (!token) return err(ExceptionHttp.authFailed());
-    return ok({ Authorization: FString.createOrThrow(`Bearer ${token}`) });
+    const authorization = FString.create(`Bearer ${token}`, "Authorization");
+    if (isFailure(authorization)) return authorization;
+    return ok({ Authorization: authorization.value });
   }
 
   private async fetchToken(): Promise<string | null> {
@@ -58,20 +60,24 @@ class PaymentGatewayClient extends ServiceHttp {
   }
 
   async getCharge(chargeId: string): THttpResult<unknown> {
-    return this.get(FUrlPath.createOrThrow(`/charges/${chargeId}`), undefined, {
+    const path = FUrlPath.create(`/charges/${chargeId}`);
+    if (isFailure(path)) return path;
+    return this.get(path.value, undefined, {
       authenticated: FBoolean.createOrThrow(true),
     });
   }
 
   async cancelCharge(chargeId: string): THttpResult<unknown> {
-    return this.delete(FUrlPath.createOrThrow(`/charges/${chargeId}`), undefined, {
+    const path = FUrlPath.create(`/charges/${chargeId}`);
+    if (isFailure(path)) return path;
+    return this.delete(path.value, undefined, {
       authenticated: FBoolean.createOrThrow(true),
     });
   }
 }
 ```
 
-Os `createOrThrow()` do exemplo lançam `ExceptionValidation` se o valor for inválido. Para valores que vêm de fora, como o `chargeId`, use `create()` e devolva o erro no `Result`.
+O exemplo usa `createOrThrow()` só em valores fixos no código. Os que vêm de fora, como o `chargeId` e o token, passam por `create()`, e o erro volta no `Result`.
 
 Os headers usam `FString`, que aceita até 255 caracteres. Um token maior que isso (comum em JWT) é rejeitado.
 

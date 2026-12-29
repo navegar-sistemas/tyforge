@@ -44,7 +44,9 @@ class PaymentGraphQLClient extends ServiceGraphQL {
   protected async getAuthHeaders(): Promise<Result<Record<string, FString>, Exceptions>> {
     const token = await this.fetchToken();
     if (!token) return err(ExceptionGraphQL.unauthorized());
-    return ok({ Authorization: FString.createOrThrow(`Bearer ${token}`) });
+    const authorization = FString.create(`Bearer ${token}`, "Authorization");
+    if (isFailure(authorization)) return authorization;
+    return ok({ Authorization: authorization.value });
   }
 
   private async fetchToken(): Promise<string | null> {

@@ -45,6 +45,8 @@ import { TypeGuard } from "tyforge/tools";
 1. **Validação retorna `Result`, nunca lança.** Use `create()` → `Result<T, Exceptions>`.
    Cheque com `isSuccess`/`isFailure` antes de acessar `.value`/`.error`.
    `createOrThrow()` existe só para bootstrap/constantes confiáveis.
+   O `UseCase` segue a mesma regra: retorna `Result`. `throw` não é o padrão — veja
+   "Flexibilizações e ADR".
 2. **Primitivos crus não entram no domínio.** Todo campo é um TypeField (`FString`,
    `FEmail`, …), nunca `string`/`number` direto numa Entity/ValueObject/DTO.
 3. **Construa TypeFields via factory, nunca `new`.** `FString.create(x)`,
@@ -240,19 +242,19 @@ class EventOrderCreated extends DomainEvent<TPayload> {
 
 ## Camada de aplicação
 
-**UseCase** recebe um `Dto` já validado (pelo controller) e retorna domain model —
-nunca primitivos. Lança a exceção do Result em caso de falha de regra:
+**UseCase** recebe um `Dto` já validado (pelo controller) e retorna um `Result` com
+domain model — nunca primitivos. Em caso de falha, repassa o `Result` com `return`:
 
 ```ts
 import { UseCase, isFailure } from "tyforge";
+import type { Exceptions, Result, ResultPromise } from "tyforge";
 
-class RegisterUser extends UseCase<DtoCreateUser, User> {
+class RegisterUser extends UseCase<DtoCreateUser, Result<User, Exceptions>> {
   protected readonly _classInfo = { name: "RegisterUser", version: "1.0.0", description: "Registra usuário" };
 
-  async execute(dto: DtoCreateUser): Promise<User> {
-    const r = User.create({ name: dto.body.name, email: dto.body.email });
-    if (isFailure(r)) throw r.error;
-    const user = r.value;
+  async execute(dto: DtoCreateUser): ResultPromise<User, Exceptions> {
+    const user = User.create({ name: dto.body.name, email: dto.body.email });
+    if (isFailure(user)) return user;
     // persistir, despachar eventos…
     return user;
   }
@@ -276,14 +278,29 @@ if (isSuccess(dto)) useCase.execute(dto.value);   // dto.value.body.name é FStr
 ## Exceptions
 
 Base abstrata `Exceptions` (RFC 7807). Factory methods estáticos, status via
-`OHttpStatus` (nunca número cru), named exports (nunca `export default`). Em
-`UseCase`, `throw result.error`; o controller traduz para resposta HTTP.
+`OHttpStatus` (nunca número cru), named exports (nunca `export default`). A exceção é
+um valor: devolva com `err(...)` em todas as camadas, inclusive no `UseCase`. O
+controller checa o `Result` e usa `error.status` na resposta HTTP.
+
+### Flexibilizações e ADR
+
+`throw` dentro de um `UseCase` é permitido só quando o `Result` não basta para cumprir
+uma regra de negócio (ex.: biblioteca de banco que só desfaz a transação se o callback
+lançar erro). É uma flexibilização pontual, nunca o padrão. Ao usar:
+
+- lance uma exception do TyForge, capture perto do `throw` e volte para `Result`;
+- registre um ADR no projeto (`docs/adr/NNNN-titulo.md`) com: padrão flexibilizado,
+  local exato, motivo, alternativas avaliadas, se é débito técnico, consequências e saída;
+- aponte o ADR no código: `// ADR-0007: motivo`.
+
+Um trecho com ADR não é precedente: não o copie para outro lugar. Código novo segue o
+padrão. Não crie uma flexibilização por conta própria: proponha ao usuário e espere a decisão.
 
 ## Fluxo de camadas
 
 ```
 Controller → Dto.create(reqBody)            // valida primitivos → Result
-          → useCase.execute(dto.value)      // recebe Dto, aplica regras
+          → useCase.execute(dto.value)      // recebe Dto, aplica regras → Result
           → Aggregate.create({...})  // primitivos ou TypeFields, conforme o create()
           → Repository (Paginated<T>) ↔ Mapper (Domain ↔ Json)
           → domain.toJSON()            // resposta pública, redigida
@@ -296,7 +313,8 @@ Controller → Dto.create(reqBody)            // valida primitivos → Result
 - [ ] Zero `any` · `as` (salvo `as const`) · `!` · `@ts-ignore` · `export default` · `new` em TypeField/Event
 - [ ] Tipos inferidos (`InferProps`/`InferJson`), `satisfies ISchema`, `toJSON()`
 - [ ] Constructor privado e sem lógica; derivações no factory
-- [ ] UseCase recebe `Dto`, retorna domain model; HTTP status via `OHttpStatus`
+- [ ] UseCase recebe `Dto`, retorna `Result` com domain model; HTTP status via `OHttpStatus`
+- [ ] Nenhum `throw` em UseCase sem ADR
 - [ ] `npm run typecheck` + `npm run test` + `npx tyforge-guard` limpos (zero erro/warning)
 
 ## Anti-patterns (rejeite)
@@ -308,6 +326,8 @@ class User { name: string }
 new FString("x")
 // ❌ throw em validação             → retorne Result (err)
 if (!valid) throw new Error()
+// ❌ throw como padrão no UseCase   → return do Result de falha
+if (isFailure(user)) throw user.error
 // ❌ cast para "fazer compilar"     → valide e use o Result
 Dto.create(body as TUserJson)
 // ❌ SchemaBuilder solto            → encapsule num ValueObject/DTO/Entity

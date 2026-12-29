@@ -171,6 +171,11 @@ export default {
       ],
     },
     {
+      type: "doc",
+      id: "flexibilizacoes",
+      label: "Flexibilizações e ADR",
+    },
+    {
       type: "category",
       label: "Tools",
       collapsed: true,

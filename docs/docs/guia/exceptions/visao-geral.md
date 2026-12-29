@@ -108,6 +108,29 @@ excecao.toJSON();
 // }
 ```
 
+## Como devolver uma exception
+
+No TyForge, uma exception é um **valor**. O padrão é criá-la com um factory method e devolvê-la em um `Result`, com `err()`, em todas as camadas:
+
+```typescript
+import { ExceptionBusiness, err, ok } from "tyforge";
+import type { Exceptions, Result } from "tyforge";
+
+function withdraw(amount: number, balance: number): Result<number, Exceptions> {
+  if (amount > balance) return err(ExceptionBusiness.insufficientBalance());
+  return ok(balance - amount);
+}
+```
+
+Quem chama checa o `Result` e repassa a falha com `return`, até a borda da aplicação. Lá, o controller usa o `status` da exception para montar a resposta.
+
+`Exceptions` estende `Error`, então também pode ser lançada com `throw`. Isso **não é o padrão**: o erro some da assinatura do método e o compilador deixa de cobrar o tratamento. O `throw` cabe em dois casos:
+
+- **`createOrThrow()`**, para valores fixos no código ou já validados.
+- **Dentro de um UseCase**, quando o `Result` não for suficiente para cumprir uma regra de negócio. É uma flexibilização, e o projeto deve registrá-la em um ADR. Veja [Flexibilizações e ADR](/guia/flexibilizacoes).
+
 ## Próximos passos
 
 - [Tipos de Exceção](/guia/exceptions/tipos) — catálogo completo com factory methods
+- [Result Pattern](/guia/result/visao-geral) — como tratar e compor falhas
+- [Flexibilizações e ADR](/guia/flexibilizacoes) — como registrar um desvio do padrão

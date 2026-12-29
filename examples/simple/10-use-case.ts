@@ -1,24 +1,25 @@
-import { UseCase, isSuccess, isFailure, Exceptions } from "tyforge";
+import { UseCase, isSuccess, isFailure } from "tyforge";
+import type { Exceptions, Result, ResultPromise } from "tyforge";
 import { DtoCreateUser } from "./11-dto";
 import { User } from "./12-aggregates";
 
 console.log("=== UseCase (orchestration) ===\n");
 
 // ═══════════════════════════════════════════════════════════════════
-// USE CASE — receives already-validated DTO, returns domain model
+// USE CASE — receives already-validated DTO, returns Result with domain model
 // ═══════════════════════════════════════════════════════════════════
 
-class RegisterUser extends UseCase<DtoCreateUser, User> {
+class RegisterUser extends UseCase<DtoCreateUser, Result<User, Exceptions>> {
   protected readonly _classInfo = { name: "RegisterUser", version: "1.0.0", description: "Registra um novo usuário" };
 
-  async execute(dto: DtoCreateUser): Promise<User> {
+  async execute(dto: DtoCreateUser): ResultPromise<User, Exceptions> {
     // 1. Aggregate receives TypeFields from DTO -> applies business rules
     const userResult = User.create({
       name: dto.body.name,
       email: dto.body.email,
       age: dto.body.age,
     });
-    if (isFailure(userResult)) throw userResult.error;
+    if (isFailure(userResult)) return userResult;
 
     const user = userResult.value;
 
@@ -29,7 +30,7 @@ class RegisterUser extends UseCase<DtoCreateUser, User> {
     }
     user.clearDomainEvents();
 
-    return user;
+    return userResult;
   }
 }
 
@@ -43,12 +44,8 @@ async function main() {
   // Success — controller creates DTO, UseCase receives already validated
   const dtoResult = DtoCreateUser.create({ name: "Maria Silva", email: "maria@test.com", age: 28 });
   if (isSuccess(dtoResult)) {
-    try {
-      const user = await useCase.execute(dtoResult.value);
-      console.log("\nResultado:", user.toJSON());
-    } catch (error) {
-      if (error instanceof Exceptions) console.log("Erro:", error.detail);
-    }
+    const userResult = await useCase.execute(dtoResult.value);
+    if (isSuccess(userResult)) console.log("\nResultado:", userResult.value.toJSON());
   }
 
   // DTO error — controller handles before calling UseCase
@@ -57,14 +54,11 @@ async function main() {
     console.log("\nErro na validação (controller):", badDto.error.detail);
   }
 
-  // Aggregate error — business rule (UseCase propagates)
+  // Aggregate error — business rule (UseCase returns the failure)
   const minorDto = DtoCreateUser.create({ name: "Menor", email: "menor@test.com", age: 15 });
   if (isSuccess(minorDto)) {
-    try {
-      await useCase.execute(minorDto.value);
-    } catch (error) {
-      if (error instanceof Exceptions) console.log("Erro de negócio:", error.detail);
-    }
+    const minorResult = await useCase.execute(minorDto.value);
+    if (isFailure(minorResult)) console.log("Erro de negócio:", minorResult.error.detail);
   }
 }
 

@@ -51,7 +51,7 @@ static validateType(value: unknown, fieldPath: string): Result<TPrimitive, Excep
 // Retorna Result — caminho seguro para dados de entrada (hot path)
 static create<T = TPrimitive>(value: T, fieldPath?: string): Result<Instance, ExceptionValidation>;
 
-// Lança exceção se falhar — conveniência para try/catch
+// Lança exceção se falhar — só para valores fixos no código ou já validados
 static createOrThrow(value: TPrimitive, fieldPath?: string): Instance;
 
 // Retorna Result — caminho seguro para hidratação de dados persistidos
@@ -66,7 +66,7 @@ O método `create()` retorna um `Result<T, ExceptionValidation>`, permitindo tra
 
 O método `assign()` segue o mesmo fluxo, mas usa `TypeField.assignLevel` para validação. É usado para hidratar dados já persistidos (ex: registros do banco de dados).
 
-O método `createOrThrow()` lança a exceção diretamente, sendo útil em contextos onde try/catch é preferido.
+O método `createOrThrow()` lança a exceção diretamente. Use-o só com valores fixos no código ou já validados, em que uma falha seria um bug: constantes, configuração inicial, testes. Para dados que vêm de fora (request, formulário, API), use `create()` e trate o `Result`. Os exemplos desta seção usam `createOrThrow()` porque os valores são fixos.
 
 ### Métodos de formulário: `formCreate()` / `formAssign()`
 

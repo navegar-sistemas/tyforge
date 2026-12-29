@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # UseCase
 
-O `UseCase` é a classe abstrata base para casos de uso da camada de aplicação. Ele orquestra a lógica de negócio, recebendo um DTO validado como entrada e retornando um domain model como saída.
+O `UseCase` é a classe abstrata base para casos de uso da camada de aplicação. Ele orquestra a lógica de negócio: recebe um DTO validado e retorna um `Result` com o domain model ou com a exception que explica a falha.
 
 ## Definição
 
@@ -17,58 +17,76 @@ abstract class UseCase<TInput, TOutput> extends Class {
 
 O `UseCase` estende `Class` (classe base interna do framework), herdando a obrigatoriedade de definir `_classInfo` com `name`, `version` e `description`.
 
-## Decisão de design
+Declare o `TOutput` como `Result<T, Exceptions>`. O retorno do `execute()` passa a ser `ResultPromise<T, Exceptions>`, que é um alias para `Promise<Result<T, Exceptions>>`:
 
-O método `execute()` retorna `Promise<TOutput>` e propaga erros via `throw` na fronteira da aplicação. Isso é intencional:
+```typescript
+class RegisterUser extends UseCase<DtoCreateUser, Result<User, Exceptions>> {
+  async execute(dto: DtoCreateUser): ResultPromise<User, Exceptions> { /* ... */ }
+}
+```
 
-- **Domain models** usam `Result<T, E>` para error handling funcional nos hot paths internos
-- **Use cases** convertem falhas em exceptions para consumo direto por controllers e middlewares de erro do framework HTTP
+## Por que retornar `Result`
 
-Essa separação mantém o domínio puro (sem dependência de framework) e simplifica o tratamento de erros na camada de apresentação.
+O UseCase segue o mesmo padrão de TypeFields, domain models, mappers e repositórios: a falha volta como valor, em uma [exception](/guia/exceptions/visao-geral) dentro do `Result`.
+
+- **A assinatura mostra a falha.** Com `throw`, o tipo `Promise<User>` esconde que o caso de uso pode falhar.
+- **O compilador cobra o tratamento.** Sem checar o `Result`, o código não acessa o `User`.
+- **O tipo do erro é preservado.** Em um `catch`, o erro chega como `unknown`.
 
 ## Regras de uso
 
 | Regra | Descrição |
 |-------|-----------|
 | Input é sempre um `Dto` ou `DtoReq` | Nunca use primitivos como entrada |
-| Output é sempre um domain model | Nunca retorne primitivos — retorne `Aggregate`, `Entity`, `ValueObject` ou `DtoRes` |
+| Output é sempre um `Result` com domain model | Nunca retorne primitivos: o valor de sucesso é um `Aggregate`, `Entity`, `ValueObject` ou `DtoRes` |
 | DTO já deve estar validado | O controller valida e cria o DTO antes de chamar o UseCase |
-| Erros de negócio são propagados via throw | O UseCase converte `Result.error` em `throw` |
+| Falhas esperadas voltam no `Result` | Repasse o `Result` de falha recebido ou crie um com `err(ExceptionBusiness...)` |
+| `throw` é exceção à regra | Só quando o padrão não atende a uma regra de negócio, e com ADR. Veja [Quando usar `throw`](#quando-usar-throw) |
 
 ## Exemplo completo
 
 ```typescript
 import { UseCase, isFailure } from "tyforge";
+import type {
+  Exceptions, RepositoryCrud, Result, ResultPromise,
+} from "tyforge";
 
 // DTO validado pelo controller
-import { DtoCreateUser } from "./dto-create-user";
+import type { DtoCreateUser } from "./dto-create-user";
 // Aggregate com regras de negócio
 import { User } from "./user.aggregate";
 
-class RegisterUser extends UseCase<DtoCreateUser, User> {
+type IRepositoryUser = Pick<RepositoryCrud<User>, "create">;
+
+class RegisterUser extends UseCase<DtoCreateUser, Result<User, Exceptions>> {
   protected readonly _classInfo = {
     name: "RegisterUser",
     version: "1.0.0",
     description: "Registra um novo usuário",
   };
 
-  async execute(dto: DtoCreateUser): Promise<User> {
+  constructor(private readonly repository: IRepositoryUser) {
+    super();
+  }
+
+  async execute(dto: DtoCreateUser): ResultPromise<User, Exceptions> {
     // 1. Aggregate recebe TypeFields do DTO e aplica regras de negócio
-    const userResult = User.create({
+    const user = User.create({
       name: dto.body.name,
       email: dto.body.email,
       age: dto.body.age,
     });
-    if (isFailure(userResult)) throw userResult.error;
+    if (isFailure(user)) return user;
 
-    const user = userResult.value;
+    // 2. Persistir
+    const saved = await this.repository.create(user.value);
+    if (isFailure(saved)) return saved;
 
-    // 2. Persistir e despachar eventos
-    // await this.repository.create(user);
-    for (const event of user.getDomainEvents()) {
+    // 3. Despachar eventos só depois de persistir
+    for (const event of user.value.getDomainEvents()) {
       // await this.eventBus.publish(event);
     }
-    user.clearDomainEvents();
+    user.value.clearDomainEvents();
 
     return user;
   }
@@ -81,40 +99,50 @@ O fluxo completo desde o controller até a persistência segue esta sequência:
 
 1. **Controller** recebe dados brutos do request
 2. **Controller** cria o `Dto` com `DtoCreateUser.create(rawData)` — se falhar, retorna erro ao cliente
-3. **Controller** instancia o UseCase e chama `execute(dto)`
-4. **UseCase** cria o Aggregate com `User.create(...)` — se falhar, propaga via throw
-5. **UseCase** persiste no repositório e despacha eventos
-6. **UseCase** retorna o domain model ao controller
-7. **Controller** converte o domain model em resposta HTTP (opcionalmente via `DtoRes`)
+3. **Controller** chama `execute(dto)`
+4. **UseCase** cria o Aggregate com `User.create(...)` — se falhar, retorna o `Result` de falha
+5. **UseCase** persiste no repositório — se falhar, retorna o `Result` de falha — e despacha eventos
+6. **UseCase** retorna o domain model em um `Result` de sucesso
+7. **Controller** converte o `Result` em resposta HTTP: o `status` da exception em caso de falha, o domain model (opcionalmente via `DtoRes`) em caso de sucesso
 
 ```typescript
 // No controller (exemplo simplificado, com Express)
 import type { Request, Response } from "express";
-import { Exceptions, OHttpStatus, isFailure } from "tyforge";
+import { OHttpStatus, isFailure } from "tyforge";
 import { DtoCreateUser } from "./dto-create-user";
-import { RegisterUser } from "./register-user";
+import type { RegisterUser } from "./register-user";
 
-async function handleRegister(req: Request, res: Response) {
-  const dtoResult = DtoCreateUser.create(req.body);
-  if (isFailure(dtoResult)) {
-    return res.status(dtoResult.error.status).json(dtoResult.error);
+async function handleRegister(
+  useCase: RegisterUser,
+  req: Request,
+  res: Response,
+) {
+  const dto = DtoCreateUser.create(req.body);
+  if (isFailure(dto)) {
+    return res.status(dto.error.status).json(dto.error);
   }
 
-  try {
-    const useCase = new RegisterUser();
-    const user = await useCase.execute(dtoResult.value);
-    return res.status(OHttpStatus.CREATED).json(user.toJSON());
-  } catch (error) {
-    if (error instanceof Exceptions) {
-      return res.status(error.status).json(error);
-    }
-    throw error;
+  const user = await useCase.execute(dto.value);
+  if (isFailure(user)) {
+    return res.status(user.error.status).json(user.error);
   }
+
+  return res.status(OHttpStatus.CREATED).json(user.value.toJSON());
 }
 ```
 
+O controller não precisa de try/catch para as falhas esperadas. Um erro que ainda assim seja lançado é inesperado, como um bug, e deve chegar ao tratamento global de erros do framework HTTP.
+
+## Quando usar `throw`
+
+`throw` é permitido em um UseCase, mas não é o padrão. Use-o apenas quando devolver a exception no `Result` não for suficiente para cumprir uma regra de negócio. Um exemplo é a biblioteca de banco que só desfaz a transação quando o callback lança um erro.
+
+Nesse caso, documente a decisão em um **ADR no seu projeto**, com o local exato, o motivo e se é débito técnico. Assim o trecho não é confundido com o padrão e copiado para outros UseCases. O modelo do ADR e um exemplo completo estão em [Flexibilizações e ADR](/guia/flexibilizacoes).
+
 ## Próximos passos
 
+- [Flexibilizações e ADR](/guia/flexibilizacoes) — como registrar um desvio do padrão
+- [Exceptions](/guia/exceptions/visao-geral) — os erros devolvidos no `Result`
 - [Mapper](/guia/application/mapper) — conversão entre Domain e Persistence
 - [Repository](/guia/infrastructure/repository) — interface de persistência
 - [Dto](/guia/domain-models/dto) — Data Transfer Objects com TypeFields

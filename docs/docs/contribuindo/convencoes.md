@@ -153,9 +153,10 @@ const timeout = 30000;
 - Zero `new` para domain events (usar `static create()`)
 - Zero `new` para TypeFields (usar `create()` ou `createOrThrow()`)
 - Zero primitivos como input de UseCase (usar `Dto` ou `DtoReq`)
-- Zero primitivos como output de UseCase (retornar domain model)
+- Zero primitivos como output de UseCase (retornar `Result` com domain model)
 - Zero chamada direta ao `SchemaBuilder` fora de DTOs, Aggregates, Entities ou ValueObjects
 - Zero `throw` na camada de domínio, exceto em `createOrThrow()` — retornar `Result` (regra `no-throw-in-domain`)
+- Zero `throw` como padrão em UseCase — retornar `Result`. Em projetos que usam o TyForge, um `throw` pontual exige [ADR](/guia/flexibilizacoes)
 - Zero `console.*` em código de produção — usar `Result` ou `ILogger` (regra `no-console`)
 - Zero linhas acima de 80 colunas (Prettier e regra `max-line-length`)
 

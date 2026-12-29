@@ -104,3 +104,4 @@ O módulo **Result** é a base de todo o framework — todos os demais módulos 
 - [Type Fields](/guia/type-fields/visao-geral)
 - [Domain Models](/guia/domain-models/visao-geral)
 - [Exceptions](/guia/exceptions/visao-geral)
+- [Flexibilizações e ADR](/guia/flexibilizacoes)

@@ -52,7 +52,8 @@ equals(input: ClassDomainModels<TProps, TPropsJson>): boolean {
 ## Exemplo
 
 ```typescript
-import { ValueObject, FString, FInt } from "tyforge";
+import { ValueObject, FString, FInt, isSuccess, ok } from "tyforge";
+import type { Exceptions, Result } from "tyforge";
 
 // 1. Defina os tipos
 interface IEnderecoProps {
@@ -86,8 +87,9 @@ class Endereco extends ValueObject<IEnderecoProps, IEnderecoJson> {
     this.cidade = props.cidade;
   }
 
-  static create(props: IEnderecoProps): Endereco {
-    return new Endereco(props);
+  static create(props: IEnderecoProps): Result<Endereco, Exceptions> {
+    // Regras de negócio entram aqui e retornam err(...) quando violadas
+    return ok(new Endereco(props));
   }
 }
 
@@ -104,11 +106,13 @@ const end2 = Endereco.create({
   cidade: FString.createOrThrow("Curitiba"),
 });
 
-end1.equals(end2); // true — mesmos valores
+if (isSuccess(end1) && isSuccess(end2)) {
+  end1.value.equals(end2.value); // true — mesmos valores
 
-// Serializar
-const json = end1.toJSON();
-// { rua: "Rua das Flores", numero: 100, cidade: "Curitiba" }
+  // Serializar
+  const json = end1.value.toJSON();
+  // { rua: "Rua das Flores", numero: 100, cidade: "Curitiba" }
+}
 ```
 
 ## Herança

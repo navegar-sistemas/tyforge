@@ -311,7 +311,6 @@ class MapperUser {
 
 // ✅ CORRETO — DtoRes montado no controller/use-case
 const user = await this.useCase.execute(dto);
-const response = DtoResUser.fromDomain(user);
-if (isFailure(response)) throw response.error;
-return response.value.toJSON();
+if (isFailure(user)) return user;
+return DtoResUser.fromDomain(user.value); // Result<DtoResUser, Exceptions>
 ```

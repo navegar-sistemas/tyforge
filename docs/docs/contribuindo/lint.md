@@ -152,6 +152,8 @@ As regras ficam em `packages/guard/src/rules/`, nas pastas `typescript/`, `conve
 
 No modo `strict` (padrão), erros e warnings causam falha no exit code. No modo não-strict, apenas violações com severidade `error` causam falha — warnings são reportados mas não impedem o sucesso.
 
+A regra `no-throw-in-domain` não verifica UseCases, onde `throw` é permitido como flexibilização registrada em [ADR](/guia/flexibilizacoes). Esse controle fica na revisão de código.
+
 As duas últimas regras (`no-invalid-factory-signature` e `no-public-constructor-domain`) utilizam a infraestrutura AST descrita acima, analisando a árvore sintática do TypeScript em vez de texto linha-a-linha. Elas sempre rodam como `error`: a configuração `rules` ainda não altera nem desliga regras AST.
 
 ## Comandos CLI

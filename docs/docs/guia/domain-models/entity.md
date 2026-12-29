@@ -60,8 +60,8 @@ public equals(other: this): boolean {
 ## Exemplo
 
 ```typescript
-import { Entity, FId, FString, FEmail } from "tyforge";
-import type { IEntityProps } from "tyforge";
+import { Entity, FId, FString, FEmail, isSuccess, ok } from "tyforge";
+import type { Exceptions, IEntityProps, Result } from "tyforge";
 
 // 1. Defina os tipos
 interface IUsuarioProps extends IEntityProps {
@@ -95,30 +95,34 @@ class Usuario extends Entity<IUsuarioProps, IUsuarioJson> {
     this.email = props.email;
   }
 
-  static create(props: IUsuarioProps): Usuario {
-    return new Usuario(props);
+  static create(props: IUsuarioProps): Result<Usuario, Exceptions> {
+    // Regras de negócio entram aqui e retornam err(...) quando violadas
+    return ok(new Usuario(props));
   }
 }
 
 // 3. Use a Entity
-const usuario = Usuario.create({
+const result = Usuario.create({
   id: FId.generate(),
   nome: FString.createOrThrow("Maria Silva"),
   email: FEmail.createOrThrow("maria@email.com"),
 });
 
-// Serializar para JSON
-const json = usuario.toJSON();
-// { id: "uuid-aqui", nome: "Maria Silva", email: "maria@email.com" }
+if (isSuccess(result)) {
+  const usuario = result.value;
 
-// Comparar por identidade
-const mesmoUsuario = Usuario.create({
-  id: usuario.id,
-  nome: FString.createOrThrow("Maria S."), // nome diferente
-  email: FEmail.createOrThrow("maria@outro.com"), // email diferente
-});
+  // Serializar para JSON
+  const json = usuario.toJSON();
+  // { id: "uuid-aqui", nome: "Maria Silva", email: "maria@email.com" }
 
-usuario.equals(mesmoUsuario); // true — mesmo ID
+  // Comparar por identidade
+  const outro = Usuario.create({
+    id: usuario.id,
+    nome: FString.createOrThrow("Maria S."), // nome diferente
+    email: FEmail.createOrThrow("maria@outro.com"), // email diferente
+  });
+  if (isSuccess(outro)) usuario.equals(outro.value); // true — mesmo ID
+}
 ```
 
 ## Herança
