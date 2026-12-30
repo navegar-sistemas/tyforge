@@ -116,8 +116,23 @@ export default {
         },
         {
           type: "doc",
+          id: "type-fields/codigo",
+          label: "Nomes de código",
+        },
+        {
+          type: "doc",
           id: "type-fields/outros",
           label: "Outros",
+        },
+        {
+          type: "doc",
+          id: "type-fields/catalogo",
+          label: "Catálogo",
+        },
+        {
+          type: "doc",
+          id: "type-fields/projeto",
+          label: "TypeFields do projeto",
         },
       ],
     },
@@ -167,6 +182,11 @@ export default {
           type: "doc",
           id: "exceptions/tipos",
           label: "Tipos de Exceção",
+        },
+        {
+          type: "doc",
+          id: "exceptions/projeto",
+          label: "Exceptions do projeto",
         },
       ],
     },

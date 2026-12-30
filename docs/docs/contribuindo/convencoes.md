@@ -18,9 +18,11 @@ Todos os identificadores públicos devem seguir o sistema de prefixos abaixo. O 
 | `I` | Interfaces | `ISchema`, `IMapper`, `IPaginationParams` |
 | `O` | Objetos const enum (`as const`) | `OAppStatus`, `OHttpStatus`, `OGender` |
 | `E` | Pure const enums (TS `const enum`) | `EFieldKind` |
-| `Dto` | DTOs genéricos | `DtoCreateUser` |
+| `Dto` | DTOs genéricos | `DtoAddress` |
 | `DtoReq` | DTOs de request | `DtoReqCreateUser`, `DtoReqLogin` |
 | `DtoRes` | DTOs de response | `DtoResUserProfile` |
+| `DtoIn` | DTOs de entrada fora de HTTP (estendem `Dto`) | `DtoInPdfConvert` |
+| `DtoOut` | DTOs de saída fora de HTTP (estendem `Dto`) | `DtoOutPdfConvert` |
 | `Exception` | Exceptions | `ExceptionBusiness`, `ExceptionOptimisticLock` |
 | `Event` | Domain Events | `EventOrderCreated`, `EventUserRegistered` |
 | `Repository` | Repositórios (prefixo, não sufixo) | `RepositoryUser`, `RepositoryOrder` |
@@ -152,7 +154,7 @@ const timeout = 30000;
 - Zero lógica, cálculo ou regra de negócio dentro de constructors — campos derivados são calculados no factory method
 - Zero `new` para domain events (usar `static create()`)
 - Zero `new` para TypeFields (usar `create()` ou `createOrThrow()`)
-- Zero primitivos como input de UseCase (usar `Dto` ou `DtoReq`)
+- Zero primitivos como input de UseCase (usar `DtoReq`, `DtoIn` ou `Dto`)
 - Zero primitivos como output de UseCase (retornar `Result` com domain model)
 - Zero chamada direta ao `SchemaBuilder` fora de DTOs, Aggregates, Entities ou ValueObjects
 - Zero `throw` na camada de domínio, exceto em `createOrThrow()` — retornar `Result` (regra `no-throw-in-domain`)

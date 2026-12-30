@@ -11,8 +11,9 @@ import {
 import type {
   ISchema, InferProps, InferJson, Result,
   TDtoReqProps, TDtoReqPropsJson, TDtoResProps, TDtoResPropsJson,
-  ResultPromise, IPaginationParams,
+  ResultPromise, IPaginationParams, IExceptionDetails,
 } from "tyforge";
+import { DtoInPdfConvert, DtoOutPdfConvert } from "../11-dto";
 
 // ── Helpers ─────────────────────────────────────────────────────
 
@@ -521,6 +522,28 @@ describe("09 — Exceptions", () => {
     assert.ok(ExceptionOptimisticLock.create("X") instanceof Exceptions);
   });
 
+  it("exception do projeto estende Exceptions", () => {
+    class ExceptionOrder extends Exceptions {
+      override readonly typeInference = "ExceptionOrder";
+      private constructor(details: IExceptionDetails) { super(details); }
+      static alreadyShipped(): ExceptionOrder {
+        return new ExceptionOrder({
+          type: "order/already-shipped", title: "Pedido já enviado", detail: "O pedido já foi enviado",
+          status: OHttpStatus.CONFLICT, instance: "", uri: "", code: "ORDER_ALREADY_SHIPPED", retriable: false,
+        });
+      }
+    }
+    const result: Result<true, Exceptions> = err(ExceptionOrder.alreadyShipped());
+    assertFailure(result);
+    assert.ok(result.error instanceof ExceptionOrder);
+    assert.ok(result.error instanceof Error);
+    assert.equal(result.error.name, "ExceptionOrder");
+    assert.equal(result.error.status, 409);
+    assert.equal(result.error.code, "ORDER_ALREADY_SHIPPED");
+    assert.equal(result.error.retriable, false);
+    assert.equal(result.error.toJSON().type, "order/already-shipped");
+  });
+
   it("toJSON() retorna RFC 7807", () => {
     const json = ExceptionValidation.create("name", "obrigatório").toJSON();
     assert.ok(json.type);
@@ -729,6 +752,25 @@ describe("11 — DTO", () => {
     assertSuccess(result);
     const json = result.value.toJSON();
     assert.ok(json.body);
+  });
+
+  it("DtoIn e DtoOut não têm body nem status", () => {
+    const input = { fileName: "contrato.pdf", html: "<h1>Contrato</h1>" };
+    const dtoIn = DtoInPdfConvert.create(input);
+    assertSuccess(dtoIn);
+    assert.deepEqual(dtoIn.value.toJSON(), input);
+
+    const output = { path: "output/contrato.pdf", pages: 1 };
+    const dtoOut = DtoOutPdfConvert.create(output);
+    assertSuccess(dtoOut);
+    assert.deepEqual(dtoOut.value.toJSON(), output);
+  });
+
+  it("DtoIn e DtoOut rejeitam dados inválidos", () => {
+    const dtoIn = DtoInPdfConvert.create<unknown>({ fileName: "contrato.pdf" });
+    assertFailure(dtoIn);
+    assert.equal(dtoIn.error.field, "html");
+    assertFailure(DtoOutPdfConvert.create({ path: "a.pdf", pages: 1.5 }));
   });
 });
 

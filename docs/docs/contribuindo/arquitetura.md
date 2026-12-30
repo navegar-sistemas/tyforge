@@ -138,6 +138,7 @@ packages/tyforge/src/
   constants/       — OHttpStatus
   tools/           — TypeGuard, ToolObjectTransform, ToolCliParser, ToolFileDiscovery, ToolGit
   config/          — loadTyForgeConfig(), ITyForgeConfig
+  catalog/         — comando tyforge-catalog, que gera o catálogo de TypeFields
   pre-commit/      — checks executados pelo hook do Husky
   index.ts         — re-exportações públicas
 ```
@@ -158,6 +159,7 @@ packages/tyforge/src/
 | `constants/` | `OHttpStatus` |
 | `tools/` | Utilitários: `TypeGuard` (verificações de tipo), `ToolObjectTransform` (flatten/unflatten de objetos), `ToolCliParser` (parsing de argumentos CLI), `ToolParse` e `ToolFormattingDateISO8601` (datas), `ToolHeaderSecurity` e `ToolNetworkSecurity` (rede). `ToolFileDiscovery` (busca de arquivos por extensão) e `ToolGit` (operações git) são internos |
 | `config/` | Sistema de configuração global: `loadTyForgeConfig()`, `ITyForgeConfig`, `tyforge.config.json` |
+| `catalog/` | Comando `tyforge-catalog`, que lê os arquivos `*.typefield.ts` e gera o JSON do catálogo. Ver [Catálogo](/guia/type-fields/catalogo) |
 | `pre-commit/` | Checks do hook de pre-commit. Ver [Pre-commit](./pre-commit.md) |
 
 O linter de padrões (`tyforge-guard`, `RuleRegistry`, regras e reporters) fica em outro pacote, `packages/guard`. Ver [Linter](./lint.md).
@@ -171,6 +173,7 @@ npm run build
 Na raiz do monorepo, o comando faz o build de cada pacote, nesta ordem: `tyforge`, `http`, `graphql`, `websocket` e `guard`. Em cada um ele executa:
 
 1. **tsdown** — compila TypeScript para JavaScript (ESM, ES2022) com declaration maps e resolve os path aliases `@tyforge/*` automaticamente.
+2. **tyforge-catalog** (só no pacote `tyforge`) — gera `dist/type-fields/catalog.json` a partir dos arquivos `*.typefield.ts`. Se um TypeField não puder ser lido, o build falha.
 
 ### Path aliases
 

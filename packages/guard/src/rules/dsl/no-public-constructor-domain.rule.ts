@@ -1,4 +1,5 @@
-import * as ts from "typescript";
+import type * as ts from "typescript";
+import { compiler } from "../../compiler";
 import { AstRule } from "../../ast-rule";
 import { AstAnalyzer } from "../../ast-analyzer";
 import type { IAstRuleContext } from "../../ast-rule";
@@ -18,12 +19,12 @@ export class NoPublicConstructorDomainRule extends AstRule {
   check(context: IAstRuleContext): IRuleViolation[] {
     const violations: IRuleViolation[] = [];
 
-    ts.forEachChild(context.sourceFile, (node) => {
-      if (!ts.isClassDeclaration(node)) return;
+    compiler.forEachChild(context.sourceFile, (node) => {
+      if (!compiler.isClassDeclaration(node)) return;
       if (!node.name) return;
 
       const isAbstract = node.modifiers?.some(
-        (m) => m.kind === ts.SyntaxKind.AbstractKeyword,
+        (m) => m.kind === compiler.SyntaxKind.AbstractKeyword,
       );
       if (isAbstract) return;
 
@@ -45,12 +46,12 @@ export class NoPublicConstructorDomainRule extends AstRule {
     violations: IRuleViolation[],
   ): void {
     for (const member of classDecl.members) {
-      if (!ts.isConstructorDeclaration(member)) continue;
+      if (!compiler.isConstructorDeclaration(member)) continue;
 
       const isPrivateOrProtected = member.modifiers?.some(
         (m) =>
-          m.kind === ts.SyntaxKind.PrivateKeyword ||
-          m.kind === ts.SyntaxKind.ProtectedKeyword,
+          m.kind === compiler.SyntaxKind.PrivateKeyword ||
+          m.kind === compiler.SyntaxKind.ProtectedKeyword,
       );
 
       if (!isPrivateOrProtected) {
@@ -78,10 +79,12 @@ export class NoPublicConstructorDomainRule extends AstRule {
     if (!className) return;
 
     for (const member of classDecl.members) {
-      if (!ts.isMethodDeclaration(member)) continue;
+      if (!compiler.isMethodDeclaration(member)) continue;
 
       const methodName =
-        member.name && ts.isIdentifier(member.name) ? member.name.text : "";
+        member.name && compiler.isIdentifier(member.name)
+          ? member.name.text
+          : "";
       if (ALLOWED_FACTORY_METHODS.has(methodName)) continue;
 
       this.walkForNewExpression(
@@ -101,10 +104,10 @@ export class NoPublicConstructorDomainRule extends AstRule {
     context: IAstRuleContext,
     violations: IRuleViolation[],
   ): void {
-    ts.forEachChild(node, (child) => {
+    compiler.forEachChild(node, (child) => {
       if (
-        ts.isNewExpression(child) &&
-        ts.isIdentifier(child.expression) &&
+        compiler.isNewExpression(child) &&
+        compiler.isIdentifier(child.expression) &&
         child.expression.text === className
       ) {
         const line =

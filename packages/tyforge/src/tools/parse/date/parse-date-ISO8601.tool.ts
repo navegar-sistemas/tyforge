@@ -5,6 +5,9 @@ import { Result, ok, err } from "@tyforge/result/result";
 // UTC-3, so they are read in UTC-3 whatever the timezone of the machine.
 const COMPACT_DATETIME_OFFSET = "-03:00";
 
+// YYYY-MM-DD, or the expanded year form (+YYYYYY-MM-DD) that Date also reads.
+const ISO_DAY_PREFIX = /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}/;
+
 export class ToolParseDateISO8601 {
   /**
    * Checks if a Date object represents a valid date.
@@ -14,6 +17,13 @@ export class ToolParseDateISO8601 {
   static isValidDate(date: Date): boolean {
     // Check for invalid date objects (e.g., from new Date('invalid string'))
     return !isNaN(date.getTime());
+  }
+
+  // `new Date("2026-02-30T00:00:00Z")` is not an error: it rolls over to
+  // March 2nd. A rollover always changes the day of the month.
+  private static dayExists(isoDay: string): boolean {
+    const midnight = new Date(`${isoDay}T00:00:00Z`);
+    return midnight.getUTCDate() === Number(isoDay.slice(-2));
   }
 
   /**
@@ -44,7 +54,7 @@ export class ToolParseDateISO8601 {
 
     // Regex opcional (se quiser reforçar o padrão)
     const regex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
-    if (!regex.test(value)) {
+    if (!regex.test(value) || !this.dayExists(value.slice(0, 10))) {
       return err(this.createError());
     }
 
@@ -69,6 +79,11 @@ export class ToolParseDateISO8601 {
 
     // Expect a string for parsing
     if (typeof value !== "string") {
+      return err(this.createError());
+    }
+
+    const isoDay = ISO_DAY_PREFIX.exec(value)?.[0];
+    if (isoDay !== undefined && !this.dayExists(isoDay)) {
       return err(this.createError());
     }
 
@@ -102,7 +117,7 @@ export class ToolParseDateISO8601 {
 
     // Basic format check for YYYY-MM-DD
     const regex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!regex.test(value)) {
+    if (!regex.test(value) || !this.dayExists(value)) {
       return err(this.createError());
     }
 
@@ -142,9 +157,10 @@ export class ToolParseDateISO8601 {
       const year = value.substring(0, 4);
       const month = value.substring(4, 6);
       const day = value.substring(6, 8);
-      const isoString = `${year}-${month}-${day}T00:00:00Z`; // Use Z for UTC
+      const isoDay = `${year}-${month}-${day}`;
+      if (!this.dayExists(isoDay)) return err(this.createError());
 
-      const date = new Date(isoString);
+      const date = new Date(`${isoDay}T00:00:00Z`); // Use Z for UTC
       return this.isValidDate(date) ? ok(date) : err(this.createError());
     } catch {
       return err(this.createError());
@@ -208,9 +224,11 @@ export class ToolParseDateISO8601 {
     const hours = value.substring(8, 10);
     const minutes = value.substring(10, 12);
     const seconds = value.substring(12, 14);
-    const isoString = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
+    const isoDay = `${year}-${month}-${day}`;
+    if (!this.dayExists(isoDay)) return err(this.createError());
 
-    const date = new Date(`${isoString}${COMPACT_DATETIME_OFFSET}`);
+    const time = `${hours}:${minutes}:${seconds}`;
+    const date = new Date(`${isoDay}T${time}${COMPACT_DATETIME_OFFSET}`);
     return this.isValidDate(date) ? ok(date) : err(this.createError());
   }
   /**
@@ -230,7 +248,7 @@ export class ToolParseDateISO8601 {
 
     // Regex para validar formato: YYYY-MM-DDTHH:mm:ss.sssZ
     const regex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-    if (!regex.test(value)) {
+    if (!regex.test(value) || !this.dayExists(value.slice(0, 10))) {
       return err(this.createError());
     }
 

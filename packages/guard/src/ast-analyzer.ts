@@ -1,4 +1,5 @@
-import * as ts from "typescript";
+import type * as ts from "typescript";
+import { compiler } from "./compiler";
 import * as nodePath from "node:path";
 import type { AstRule, IAstRuleContext } from "./ast-rule";
 import type { IRuleViolation } from "./rule";
@@ -8,20 +9,23 @@ export class AstAnalyzer {
 
   createProgram(filePaths: string[], tsconfigPath?: string): void {
     if (tsconfigPath) {
-      const configFile = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
+      const configFile = compiler.readConfigFile(
+        tsconfigPath,
+        compiler.sys.readFile,
+      );
       const configDir = nodePath.dirname(tsconfigPath);
-      const parsed = ts.parseJsonConfigFileContent(
+      const parsed = compiler.parseJsonConfigFileContent(
         configFile.config,
-        ts.sys,
+        compiler.sys,
         configDir,
       );
       // Use all files from tsconfig for full type resolution, lint only targets
-      this.program = ts.createProgram(parsed.fileNames, parsed.options);
+      this.program = compiler.createProgram(parsed.fileNames, parsed.options);
     } else {
-      this.program = ts.createProgram(filePaths, {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ES2022,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
+      this.program = compiler.createProgram(filePaths, {
+        target: compiler.ScriptTarget.ES2022,
+        module: compiler.ModuleKind.ES2022,
+        moduleResolution: compiler.ModuleResolutionKind.Bundler,
         strict: true,
         skipLibCheck: true,
       });
@@ -84,7 +88,7 @@ export class AstAnalyzer {
         const declarations = baseSymbol.getDeclarations();
         if (declarations) {
           for (const decl of declarations) {
-            if (ts.isClassDeclaration(decl)) {
+            if (compiler.isClassDeclaration(decl)) {
               const declType = checker.getTypeAtLocation(decl);
               if (
                 AstAnalyzer.typeExtendsFrom(
@@ -110,14 +114,16 @@ export class AstAnalyzer {
     methodName: string,
   ): ts.MethodDeclaration | undefined {
     for (const member of classDecl.members) {
-      if (!ts.isMethodDeclaration(member)) continue;
+      if (!compiler.isMethodDeclaration(member)) continue;
       if (
-        !member.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)
+        !member.modifiers?.some(
+          (m) => m.kind === compiler.SyntaxKind.StaticKeyword,
+        )
       )
         continue;
       if (
         member.name &&
-        ts.isIdentifier(member.name) &&
+        compiler.isIdentifier(member.name) &&
         member.name.text === methodName
       ) {
         return member;
@@ -131,18 +137,20 @@ export class AstAnalyzer {
   }
 
   static getParamName(param: ts.ParameterDeclaration): string {
-    return ts.isIdentifier(param.name) ? param.name.text : "";
+    return compiler.isIdentifier(param.name) ? param.name.text : "";
   }
 
   static getParamTypeName(param: ts.ParameterDeclaration): string {
     if (!param.type) return "";
-    if (param.type.kind === ts.SyntaxKind.UnknownKeyword) return "unknown";
-    if (param.type.kind === ts.SyntaxKind.StringKeyword) return "string";
-    if (param.type.kind === ts.SyntaxKind.NumberKeyword) return "number";
-    if (param.type.kind === ts.SyntaxKind.BooleanKeyword) return "boolean";
+    if (param.type.kind === compiler.SyntaxKind.UnknownKeyword)
+      return "unknown";
+    if (param.type.kind === compiler.SyntaxKind.StringKeyword) return "string";
+    if (param.type.kind === compiler.SyntaxKind.NumberKeyword) return "number";
+    if (param.type.kind === compiler.SyntaxKind.BooleanKeyword)
+      return "boolean";
     if (
-      ts.isTypeReferenceNode(param.type) &&
-      ts.isIdentifier(param.type.typeName)
+      compiler.isTypeReferenceNode(param.type) &&
+      compiler.isIdentifier(param.type.typeName)
     ) {
       return param.type.typeName.text;
     }

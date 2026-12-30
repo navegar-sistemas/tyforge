@@ -10,6 +10,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-30
+
+> **Atenção ao atualizar**
+>
+> - **Datas inexistentes são recusadas:** `2026-02-30` virava 2 de março sem avisar. Agora dá erro no `create()` e também no `assign()`, então um texto desses já gravado no banco passa a falhar na leitura.
+> - **Casas decimais:** números com expoente, como `1e-11`, passavam do limite de casas. Agora são recusados.
+> - **Descrições fixas:** `getDescription()` e `getShortDescription()` dos TypeFields de data e do `FJson` devolvem um texto fixo, e não mais o valor. Para mostrar o valor, use `formatted()` ou `toString()`.
+> - **Pacotes `@tyforge/*`:** atualize `@tyforge/http`, `@tyforge/graphql` e `@tyforge/websocket` junto com o core, porque as versões anteriores exigem `tyforge@^0.4.0`.
+
+### Added
+- `FCodeNamePascalCase`, `FCodeNameCamelCase` e `FCodeNameUpperSnakeCase`: nomes que viram código, com recusa de palavras reservadas. Os três estendem a classe abstrata `FCodeName`
+- `tyforge/type-fields/catalog.json`: catálogo dos TypeFields com nome, categoria, tipo primitivo, limites, valores do enum e descrições, gerado no build a partir do código
+- `tyforge-catalog`: comando que junta os TypeFields do TyForge com os do projeto em um único JSON
+- `ToolCompilerLoader` (`tyforge/tools/compiler-loader`): carrega a API do compilador do TypeScript instalado no projeto
+- `TypeGuard.countDecimals()`: conta as casas decimais de um número, inclusive dos escritos com expoente
+- Prefixos `DtoIn` e `DtoOut` para entrada e saída fora de HTTP, os dois sobre `Dto`
+
+### Fixed
+- Os seis TypeFields de data aceitavam dias que não existem no mês e devolviam outra data
+- `FFloat`, `TypeGuard.isNumber()` e o `decimalPrecision` do `config` contavam `1e-7` como zero casas decimais
+- `@tyforge/guard`: parava com `Cannot read properties of undefined` em projetos com TypeScript 7, que não traz mais a API do compilador. Agora aceita o `@typescript/typescript6` e, se ele faltar, diz o que instalar
+
+### Changed
+- `typescript` e `@typescript/typescript6` são `peerDependencies` opcionais do core, usadas só pelo `tyforge-catalog` e pelo `ToolCompilerLoader`
+- `@tyforge/guard`: `@typescript/typescript6` é `peerDependency` opcional
+- `@tyforge/http` (`0.1.22`), `@tyforge/graphql` (`0.2.11`), `@tyforge/websocket` (`0.1.22`): `peerDependencies` e `devDependencies` atualizadas para `tyforge@^0.5.0`
+- `@tyforge/guard` (`0.1.17`): `devDependencies` atualizada para `tyforge@^0.5.0`
+
+### Documentation
+- Novas páginas: nomes de código, catálogo, TypeFields do projeto, exceptions do projeto e "Flexibilizações e ADR"
+- Exemplos de UseCase padronizados: a exception volta no `Result`, e o `throw` é flexibilização pontual registrada em ADR
+- Exemplos `09` (exception do projeto), `10` (erro no `Result`) e `11` (`DtoIn` e `DtoOut`) ampliados
+
 ## [0.4.1] - 2026-12-26
 
 ### Security

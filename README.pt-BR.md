@@ -359,7 +359,7 @@ Regras: `no-any`, `no-cast`, `no-non-null`, `no-ts-ignore`, `no-export-default`,
 | **Result Pattern** | `ok()`, `err()`, `map`, `flatMap`, `fold`, `match`, `getOrElse`, `orElse`, `all`, `allSettled`, `toPromise` — error handling funcional com zero exceções |
 | **Schema Builder** | Validação compilada de schemas com inferência `InferProps`/`InferJson`, objetos aninhados, arrays, `batchCreate`, `composeSchema` |
 | **Type Fields** | Value Objects validadores — strings, emails, moeda, bancário, documentos, PIX, segurança, enums, datas, identificadores |
-| **Domain Models** | Entity, ValueObject, Aggregate (com domain events), Dto, DtoReq, DtoRes — building blocks DDD completos |
+| **Domain Models** | Entity, ValueObject, Aggregate (com domain events), Dto (também base dos prefixos DtoIn e DtoOut), DtoReq, DtoRes — building blocks DDD completos |
 | **Exceptions** | Tipos RFC 7807 com factory methods e constantes `OHttpStatus` |
 | **Application** | UseCase, IMapper, Saga, DomainEventDispatcher, interfaces CQRS |
 | **Infrastructure** | Repository, RepositoryRead, RepositoryWrite, RepositoryCrud, Paginated, ServiceBase, IUnitOfWork, IOutbox |
@@ -387,6 +387,7 @@ Regras: `no-any`, `no-cast`, `no-non-null`, `no-ts-ignore`, `no-export-default`,
 | **HTTP** | FHttpMethod, FHttpFormat, FHttpStatus |
 | **GraphQL** | FGraphQLDocument, FGraphQLOperationName, FFetchPolicy |
 | **URL** | FUrlOrigin, FUrlFull, FUrlPath, FUrlDns, FUrlQuery |
+| **Nomes de código** | FCodeNamePascalCase, FCodeNameCamelCase, FCodeNameUpperSnakeCase |
 | **Enums** | FAppStatus, FBoolInt, FPersonType, FGender, FMaritalStatus, FTransactionStatus, FStateCode |
 | **Outros** | FBoolean, FJson, FTraceId, FZipCode |
 

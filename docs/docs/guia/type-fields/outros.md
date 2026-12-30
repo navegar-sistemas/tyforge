@@ -93,6 +93,8 @@ json.serialize();     // '{"nome":"Maria","idade":30}'
 json.formatted();     // JSON formatado com indentação (2 espaços)
 ```
 
+`getDescription()` e `getShortDescription()` devolvem um texto fixo (`"Objeto JSON com chaves de texto."` e `"Objeto JSON"`), que não depende do conteúdo.
+
 ---
 
 ## FHttpStatus

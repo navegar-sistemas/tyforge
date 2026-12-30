@@ -9,13 +9,17 @@ Este guia documenta o processo completo para criar um novo TypeField no TyForge.
 
 ## Quando criar um TypeField
 
-Se o projeto consumidor precisar de um formato que não existe, o TypeField deve ser criado **dentro do TyForge**, em `packages/tyforge/src/type-fields/`. Os caminhos desta página partem de `packages/tyforge/`. A filosofia do projeto é zero boilerplate: instalar, importar, usar.
+Crie o TypeField **dentro do TyForge** quando ele é um formato geral, que serviria sem mudança a projetos de outras áreas, como CPF, CEP ou UUID. A filosofia do projeto é zero boilerplate: instalar, importar, usar.
+
+Um campo que só faz sentido em um negócio, como o status de um pedido, fica no projeto que o usa. Os critérios e os exemplos estão em [TypeFields do projeto](/guia/type-fields/projeto).
+
+Esta página trata dos TypeFields do TyForge, que ficam em `packages/tyforge/src/type-fields/`. Os caminhos partem de `packages/tyforge/`.
 
 ## Estrutura obrigatória
 
 Arquivo: `src/type-fields/{categoria}/{nome-em-ingles}.typefield.ts`
 
-As categorias existentes são `primitive`, `identity`, `person`, `banking`, `document`, `address`, `http`, `graphql`, `security`, `tracking`, `pagination` e `url`. A classe base fica em `_base/`.
+As categorias existentes são `primitive`, `identity`, `person`, `banking`, `document`, `address`, `http`, `graphql`, `security`, `tracking`, `pagination`, `url` e `code`. A classe base fica em `_base/`.
 
 O exemplo abaixo mostra a estrutura completa de um TypeField para CPF. Ele é didático: o TyForge já traz o `FDocumentCpf`, que também valida os dígitos verificadores.
 
@@ -118,8 +122,8 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
 | `validateRules` | `protected override` | Regras de negócio — chama `super.validateRules()` primeiro, depois regras extras |
 | `formatted()` | `override` | Representação formatada do valor |
 | `toString()` | `override` | Representação textual do valor |
-| `getDescription()` | `override` | Descrição longa em inglês |
-| `getShortDescription()` | `override` | Descrição curta em inglês |
+| `getDescription()` | `override` | Descrição longa em inglês, com texto fixo: não pode depender do valor, porque vai para o [catálogo](/guia/type-fields/catalogo) |
+| `getShortDescription()` | `override` | Descrição curta em inglês, também com texto fixo |
 
 ### Propriedades obrigatórias
 
@@ -332,7 +336,7 @@ Antes de considerar um TypeField como concluído, verificar **todos** os itens:
 - [ ] `createOrThrow(value, fieldPath?)`
 - [ ] `assign<T = TPrimitive>(value: T, fieldPath?)` -- genérico para aceitar `unknown`
 - [ ] `validateRules(value, fieldPath, validateLevel)` -- protected override, chama `super.validateRules()` + regras extras
-- [ ] `formatted()`, `toString()`, `getDescription()`, `getShortDescription()` -- override
+- [ ] `formatted()`, `toString()`, `getDescription()`, `getShortDescription()` -- override, com descrições de texto fixo
 - [ ] `TypeGuard` para narrowing (sem `typeof` manual, sem cast)
 - [ ] `TypeField.createLevel` / `TypeField.assignLevel` em vez de hardcode
 - [ ] Zero `as` casts
@@ -341,6 +345,7 @@ Antes de considerar um TypeField como concluído, verificar **todos** os itens:
 - [ ] Zero `tyforge-guard-disable`
 - [ ] Exportado em `src/type-fields/{categoria}/index.ts` (3 exports: `F` + `T` + `TFormatted`; enums também `O` + `TKey`)
 - [ ] `npm run typecheck` passa
+- [ ] `npm run build` passa (gera o [catálogo](/guia/type-fields/catalogo) e falha se o TypeField não puder ser lido)
 - [ ] `npm run test` passa
 - [ ] `npm run format:check` passa (`npm run format` corrige)
 - [ ] `npm run guard` -- zero erros e zero warnings

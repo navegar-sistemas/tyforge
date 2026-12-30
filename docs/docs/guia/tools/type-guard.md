@@ -59,6 +59,15 @@ static isNumber(
 const result = TypeGuard.isNumber(price, "price", 0, 99999, 2);
 ```
 
+### countDecimals
+
+Conta as casas decimais de um número, inclusive dos que o JavaScript escreve com expoente. É a conta usada por `isNumber` e pelo `decimalPrecision` dos TypeFields:
+
+```typescript
+TypeGuard.countDecimals(10.25); // 2
+TypeGuard.countDecimals(1.5e-7); // 8 (0.00000015)
+```
+
 ### isInteger
 
 Verifica se o valor é um inteiro (`Number.isInteger`), com limites opcionais. Delega para `isNumber` com `decimalPrecision = 0`.

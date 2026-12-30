@@ -8,11 +8,11 @@ TyForge é um framework TypeScript que fornece validação de schemas type-safe,
 
 | Pacote | Versão atual | Descrição |
 |--------|-------------|-----------|
-| `tyforge` | 0.4.1 | Core: TypeFields, Schema, Result, Exceptions, Domain Models, Tools, Pre-commit |
-| `@tyforge/http` | 0.1.21 | HTTP client type-safe com ServiceHttp, security hardening, redirect blocking |
-| `@tyforge/graphql` | 0.2.10 | GraphQL client com `graphql-request`, introspection blocking, variable sanitization |
-| `@tyforge/websocket` | 0.1.21 | WebSocket client com reconnect, backoff+jitter, message sanitization |
-| `@tyforge/guard` | 0.1.16 | Lint/análise estática: 18 regras em 4 categorias (typescript/convention/architecture/dsl) |
+| `tyforge` | 0.5.0 | Core: TypeFields, Schema, Result, Exceptions, Domain Models, Tools, Pre-commit |
+| `@tyforge/http` | 0.1.22 | HTTP client type-safe com ServiceHttp, security hardening, redirect blocking |
+| `@tyforge/graphql` | 0.2.11 | GraphQL client com `graphql-request`, introspection blocking, variable sanitization |
+| `@tyforge/websocket` | 0.1.22 | WebSocket client com reconnect, backoff+jitter, message sanitization |
+| `@tyforge/guard` | 0.1.17 | Lint/análise estática: 18 regras em 4 categorias (typescript/convention/architecture/dsl) |
 
 Conferir o que já está no npm com `npm view <pacote> version`. A publicação é feita da raiz com `npm publish --workspaces`.
 
@@ -44,8 +44,9 @@ Conferir o que já está no npm com `npm view <pacote> version`. A publicação 
 ### Mudanças posteriores no core
 
 - **0.3.0** — política de pinagem: `dependencies` e `peerDependencies` usam `^`; `pinning.strict: true` reativa a versão exata
-- **0.4.1** — correções de SSRF em `FUrlOrigin` e `isPrivateIp`, e de prototype pollution em arrays aninhados
 - **0.4.0** — `toJSON()` sem parâmetros e sempre público; `serialize(level, config?)` com nível obrigatório
+- **0.4.1** — correções de SSRF em `FUrlOrigin` e `isPrivateIp`, e de prototype pollution em arrays aninhados
+- **0.5.0** — datas inexistentes recusadas; `FCodeName*`; catálogo (`tyforge-catalog`); `DtoIn`/`DtoOut` fora de HTTP; guard compatível com TypeScript 7
 
 O histórico completo está em `docs/docs/guia/CHANGELOG.md`.
 
@@ -112,7 +113,7 @@ Metro não suporta `exports` nativamente — `metro.config.js` com `resolveReque
 - **Conventional Commits** em português, sem Co-Authored-By ou atribuição de IA
 - **Dependências** — `dependencies` e `peerDependencies` com `^`; devDependencies de build em versão exata; `package-lock.json` sempre commitado; `pinning.strict: true` exige versão exata em tudo
 - **Zero `any`, `as`, `!`, `@ts-ignore`, `export default`**
-- **Prefixos**: F (TypeFields), T (types), I (interfaces), O (const objects), E (const enums), Dto, DtoReq, DtoRes, Exception, Event, Repository, Mapper
+- **Prefixos**: F (TypeFields), T (types), I (interfaces), O (const objects), E (const enums), Dto, DtoReq, DtoRes, DtoIn, DtoOut, Exception, Event, Repository, Mapper
 - **CHANGELOG**: raiz = 10 últimas versões, docs = completo, nunca alterar entries commitados
 - **Build limpo**: zero erros E zero warnings em typecheck, test, lint, build
 - **Pre-commit**: nunca commitar com erros/warnings. Warnings de versão requerem aprovação do usuário

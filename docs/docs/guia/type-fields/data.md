@@ -9,6 +9,15 @@ Type Fields de data encapsulam valores `Date` com formatos ISO 8601 específicos
 
 Todos os campos de data aceitam tanto `string` quanto `Date` no método `create()`. O valor é armazenado internamente como `Date` e formatado conforme o formato específico via `toString()`. O método `formatted()` devolve a data no padrão do `localeDisplay` (ex: `01/15/2024` em `us`, `15/01/2024` em `br`), e `formatted("data")` devolve o mesmo que `toString()`.
 
+Todos recusam dias que não existem no mês, considerando os anos bissextos, tanto no `create()` quanto no `assign()`:
+
+```typescript
+FDateISODate.create("2026-02-30").success; // false: fevereiro de 2026 tem 28 dias
+FDateISODate.create("2026-04-31").success; // false: abril tem 30 dias
+FDateISODate.create("2024-02-29").success; // true: 2024 é bissexto
+FDateISODate.create("1900-02-29").success; // false: 1900 não é bissexto
+```
+
 ## Resumo
 
 | Classe | Formato de saída | Exemplo | Arquivo |
@@ -156,9 +165,11 @@ abstract class FDate extends TypeField<Date, string> {
   protected abstract formatValue(date: Date): string;
   protected abstract readonly hasTime: boolean;
 
-  // toString(), formatted("data"), getDescription() e getShortDescription()
-  // delegam para formatValue(); formatted() usa o localeDisplay
+  // toString() e formatted("data") delegam para formatValue();
+  // formatted() usa o localeDisplay
 }
 ```
+
+`getDescription()` e `getShortDescription()` descrevem o formato do campo, não o valor: em `FDateISODate`, devolvem `"Data ISO 8601 sem hora (YYYY-MM-DD)."` e `"Data ISO"`. Para obter a data como texto, use `toString()`.
 
 O `toJSON()` de domain models serializa os campos `FDate` via `toString()`, no formato específico da subclasse. O método `serialize(level, config?)` aceita a configuração `{ date: 'string' | 'date' }`: `'string'` é o padrão e `'date'` mantém o objeto `Date`.

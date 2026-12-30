@@ -300,8 +300,7 @@ export abstract class TypeField<TPrimitive, TFormatted = TPrimitive> {
           );
         }
         if ("decimalPrecision" in cfg) {
-          const [, decimals] = n.toString().split(".");
-          if ((decimals?.length ?? 0) > cfg.decimalPrecision) {
+          if (TypeGuard.countDecimals(n) > cfg.decimalPrecision) {
             return err(
               ExceptionValidation.create(
                 fieldPath,

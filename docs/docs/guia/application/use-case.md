@@ -37,8 +37,8 @@ O UseCase segue o mesmo padrão de TypeFields, domain models, mappers e reposit�
 
 | Regra | Descrição |
 |-------|-----------|
-| Input é sempre um `Dto` ou `DtoReq` | Nunca use primitivos como entrada |
-| Output é sempre um `Result` com domain model | Nunca retorne primitivos: o valor de sucesso é um `Aggregate`, `Entity`, `ValueObject` ou `DtoRes` |
+| Input é sempre um DTO (`DtoReq`, `DtoIn` ou `Dto`) | Nunca use primitivos como entrada. Veja [qual usar](/guia/domain-models/dto#qual-usar) |
+| Output é sempre um `Result` com domain model | Nunca retorne primitivos: o valor de sucesso é um `Aggregate`, `Entity`, `ValueObject`, `DtoOut` ou `DtoRes` |
 | DTO já deve estar validado | O controller valida e cria o DTO antes de chamar o UseCase |
 | Falhas esperadas voltam no `Result` | Repasse o `Result` de falha recebido ou crie um com `err(ExceptionBusiness...)` |
 | `throw` é exceção à regra | Só quando o padrão não atende a uma regra de negócio, e com ADR. Veja [Quando usar `throw`](#quando-usar-throw) |

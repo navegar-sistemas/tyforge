@@ -1,6 +1,6 @@
 {
   "name": "tyforge",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Type-safe schema validation, Result pattern, and DDD building blocks for TypeScript",
   "keywords": [
     "typescript",
@@ -48,6 +48,7 @@
       "import": "./dist/type-fields/index.js",
       "types": "./dist/type-fields/index.d.ts"
     },
+    "./type-fields/catalog.json": "./dist/type-fields/catalog.json",
     "./exceptions": {
       "react-native": "./dist/exceptions/index.js",
       "import": "./dist/exceptions/index.js",
@@ -68,6 +69,11 @@
       "import": "./dist/config/tyforge-config.js",
       "types": "./dist/config/tyforge-config.d.ts"
     },
+    "./tools/compiler-loader": {
+      "react-native": null,
+      "import": "./dist/tools/compiler-loader.tool.js",
+      "types": "./dist/tools/compiler-loader.tool.d.ts"
+    },
     "./tools/network-security": {
       "react-native": null,
       "import": "./dist/tools/network-security.tool.js",
@@ -78,6 +84,9 @@
       "import": "./dist/infrastructure/service.base.js",
       "types": "./dist/infrastructure/service.base.d.ts"
     }
+  },
+  "bin": {
+    "tyforge-catalog": "dist/catalog/index.js"
   },
   "browser": {
     "./dist/schema/batch-parallel.js": "./dist/schema/batch-parallel.browser.js"
@@ -93,7 +102,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node dist/catalog/index.js --out dist/type-fields/catalog.json",
     "prepublishOnly": "npm run build",
     "typecheck": "tsc --noEmit",
     "guard": "node ../guard/dist/index.js",
@@ -102,6 +111,18 @@
   },
   "dependencies": {
     "uuid": "^13.0.2"
+  },
+  "peerDependencies": {
+    "@typescript/typescript6": "^6.0.0",
+    "typescript": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@typescript/typescript6": {
+      "optional": true
+    },
+    "typescript": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "25.5.0",

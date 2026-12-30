@@ -5,15 +5,12 @@ import * as path from "node:path";
 import { ToolCliParser } from "tyforge/tools";
 import { ToolFileDiscovery } from "./cli/file-discovery.tool";
 import { ToolGit } from "./cli/git.tool";
-import { Linter } from "./linter";
 import { RuleRegistry } from "./rule-registry";
 import { DisableCommentParser } from "./disable-comment-parser";
 import { TextReporter } from "./text-reporter";
 import { JsonReporter } from "./json-reporter";
 import type { IReporter } from "./reporter";
 import { loadLintConfig } from "./config";
-import { NoInvalidFactorySignatureRule } from "./rules/dsl/no-invalid-factory-signature.rule";
-import { NoPublicConstructorDomainRule } from "./rules/dsl/no-public-constructor-domain.rule";
 
 const cli = new ToolCliParser(process.argv.slice(2));
 
@@ -70,6 +67,13 @@ if (cli.hasFlag("--init")) {
     console.log("tyforge-guard: no .ts files to check");
     process.exit(0);
   }
+
+  // These modules need the TypeScript compiler; the commands above do not.
+  const { Linter } = await import("./linter");
+  const { NoInvalidFactorySignatureRule } =
+    await import("./rules/dsl/no-invalid-factory-signature.rule");
+  const { NoPublicConstructorDomainRule } =
+    await import("./rules/dsl/no-public-constructor-domain.rule");
 
   const linter = new Linter(registry, new DisableCommentParser());
   linter.registerAstRules([

@@ -38,10 +38,10 @@ export abstract class FDate extends TypeField<TDate, TDateFormatted> {
     return this.formatValue(this.getValue());
   }
   override getDescription(): string {
-    return this.toString();
+    return "Data ISO 8601.";
   }
   override getShortDescription(): string {
-    return this.toString();
+    return "Data";
   }
 
   override formatted(target: TFormatTarget = "display"): TfDate {
@@ -114,6 +114,17 @@ export class FDateTimeISOZMillis extends FDate {
 
   protected formatValue = (date: Date): string =>
     ToolFormattingDateISO8601.formatDateTimeUTC(date);
+
+  override getDescription(): string {
+    return (
+      "Data e hora ISO 8601 em UTC, com milissegundos " +
+      "(YYYY-MM-DDTHH:mm:ss.sssZ)."
+    );
+  }
+
+  override getShortDescription(): string {
+    return "Data e hora UTC com milissegundos";
+  }
 
   static create<T = string | Date>(
     raw: T,
@@ -210,6 +221,14 @@ export class FDateISODate extends FDate {
   protected formatValue = (date: Date): string =>
     date.toISOString().slice(0, 10);
 
+  override getDescription(): string {
+    return "Data ISO 8601 sem hora (YYYY-MM-DD).";
+  }
+
+  override getShortDescription(): string {
+    return "Data ISO";
+  }
+
   static create<T = string | Date>(
     raw: T,
     fieldPath = "FDateISODate",
@@ -292,6 +311,14 @@ export class FDateTimeISOZ extends FDate {
 
   protected formatValue = (date: Date): string =>
     ToolFormattingDateISO8601.formatDateTimeUTC(date);
+
+  override getDescription(): string {
+    return "Data e hora ISO 8601 em UTC (YYYY-MM-DDTHH:mm:ssZ).";
+  }
+
+  override getShortDescription(): string {
+    return "Data e hora UTC";
+  }
 
   static create<T = string | Date>(
     raw: T,
@@ -380,6 +407,14 @@ export class FDateISOCompact extends FDate {
   protected formatValue = (date: Date): string =>
     ToolFormattingDateISO8601.formatDateCompact(date);
 
+  override getDescription(): string {
+    return "Data ISO 8601 compacta, sem hora (YYYYMMDD).";
+  }
+
+  override getShortDescription(): string {
+    return "Data compacta";
+  }
+
   static create<T = string | Date>(
     raw: T,
     fieldPath = "FDateISOCompact",
@@ -464,6 +499,14 @@ export class FDateTimeISOCompact extends FDate {
   protected formatValue = (date: Date): string =>
     ToolFormattingDateISO8601.formatDateTimeCompactWithT(date);
 
+  override getDescription(): string {
+    return "Data e hora ISO 8601 compactas em UTC-3 (YYYYMMDDTHHmmss).";
+  }
+
+  override getShortDescription(): string {
+    return "Data e hora compactas com T";
+  }
+
   static create<T = string | Date>(
     raw: T,
     fieldPath = "FDateTimeISOCompact",
@@ -547,6 +590,17 @@ export class FDateTimeISOFullCompact extends FDate {
 
   protected formatValue = (date: Date): string =>
     ToolFormattingDateISO8601.formatDateTimeCompact(date);
+
+  override getDescription(): string {
+    return (
+      "Data e hora ISO 8601 compactas em UTC-3, sem separadores " +
+      "(YYYYMMDDHHmmss)."
+    );
+  }
+
+  override getShortDescription(): string {
+    return "Data e hora compactas";
+  }
 
   static create<T = string | Date>(
     raw: T,

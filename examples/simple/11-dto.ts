@@ -1,5 +1,5 @@
 import {
-  DtoReq, SchemaBuilder, FString, FEmail, FInt,
+  Dto, DtoReq, SchemaBuilder, FString, FText, FEmail, FInt,
   isSuccess, isFailure, ok, Result, Exceptions,
 } from "tyforge";
 import type { ISchema, InferProps, InferJson, TDtoReqProps, TDtoReqPropsJson } from "tyforge";
@@ -94,6 +94,63 @@ export class DtoCreateOrder extends DtoReq<TDtoCreateOrderFullProps, TDtoCreateO
   }
 }
 
+// Fora de HTTP: DtoIn na entrada e DtoOut na saída, os dois sobre Dto
+const pdfConvertInSchema = {
+  fileName: { type: FString },
+  html: { type: FText },
+} satisfies ISchema;
+
+export type TDtoInPdfConvertProps = InferProps<typeof pdfConvertInSchema>;
+export type TDtoInPdfConvertJson = InferJson<typeof pdfConvertInSchema>;
+
+const pdfConvertInValidator = SchemaBuilder.compile(pdfConvertInSchema);
+
+export class DtoInPdfConvert extends Dto<TDtoInPdfConvertProps, TDtoInPdfConvertJson> implements TDtoInPdfConvertProps {
+  protected readonly _classInfo = { name: "DtoInPdfConvert", version: "1.0.0", description: "Entrada da conversão de HTML em PDF" };
+  readonly fileName: FString;
+  readonly html: FText;
+
+  private constructor(props: TDtoInPdfConvertProps) {
+    super();
+    this.fileName = props.fileName;
+    this.html = props.html;
+  }
+
+  static create<T = TDtoInPdfConvertJson>(data: T): Result<DtoInPdfConvert, Exceptions> {
+    const result = pdfConvertInValidator.create(data);
+    if (isFailure(result)) return result;
+    return ok(new DtoInPdfConvert(result.value));
+  }
+}
+
+const pdfConvertOutSchema = {
+  path: { type: FString },
+  pages: { type: FInt },
+} satisfies ISchema;
+
+export type TDtoOutPdfConvertProps = InferProps<typeof pdfConvertOutSchema>;
+export type TDtoOutPdfConvertJson = InferJson<typeof pdfConvertOutSchema>;
+
+const pdfConvertOutValidator = SchemaBuilder.compile(pdfConvertOutSchema);
+
+export class DtoOutPdfConvert extends Dto<TDtoOutPdfConvertProps, TDtoOutPdfConvertJson> implements TDtoOutPdfConvertProps {
+  protected readonly _classInfo = { name: "DtoOutPdfConvert", version: "1.0.0", description: "Resultado da conversão de HTML em PDF" };
+  readonly path: FString;
+  readonly pages: FInt;
+
+  private constructor(props: TDtoOutPdfConvertProps) {
+    super();
+    this.path = props.path;
+    this.pages = props.pages;
+  }
+
+  static create<T = TDtoOutPdfConvertJson>(data: T): Result<DtoOutPdfConvert, Exceptions> {
+    const result = pdfConvertOutValidator.create(data);
+    if (isFailure(result)) return result;
+    return ok(new DtoOutPdfConvert(result.value));
+  }
+}
+
 if (import.meta.main) {
   console.log("=== DTOs ===\n");
 
@@ -105,6 +162,12 @@ if (import.meta.main) {
 
   const orderDto = DtoCreateOrder.create({ customerName: "Maria", customerEmail: "maria@test.com", total: 15990 });
   if (isSuccess(orderDto)) console.log("OrderDto:", orderDto.value.toJSON());
+
+  const pdfIn = DtoInPdfConvert.create({ fileName: "contrato.pdf", html: "<h1>Contrato</h1>" });
+  if (isSuccess(pdfIn)) console.log("PdfIn:", pdfIn.value.toJSON());
+
+  const pdfOut = DtoOutPdfConvert.create({ path: "output/contrato.pdf", pages: 1 });
+  if (isSuccess(pdfOut)) console.log("PdfOut:", pdfOut.value.toJSON());
 
   const bad = DtoCreateUser.create({ name: "", email: "invalid", age: 0 });
   if (isFailure(bad)) console.log("\nErro:", bad.error.field, "-", bad.error.detail);

@@ -1,4 +1,5 @@
-import * as ts from "typescript";
+import type * as ts from "typescript";
+import { compiler } from "../../compiler";
 import { AstRule } from "../../ast-rule";
 import { AstAnalyzer } from "../../ast-analyzer";
 import type { IAstRuleContext } from "../../ast-rule";
@@ -16,12 +17,12 @@ export class NoInvalidFactorySignatureRule extends AstRule {
   check(context: IAstRuleContext): IRuleViolation[] {
     const violations: IRuleViolation[] = [];
 
-    ts.forEachChild(context.sourceFile, (node) => {
-      if (!ts.isClassDeclaration(node)) return;
+    compiler.forEachChild(context.sourceFile, (node) => {
+      if (!compiler.isClassDeclaration(node)) return;
       if (!node.name) return;
 
       const isAbstract = node.modifiers?.some(
-        (m) => m.kind === ts.SyntaxKind.AbstractKeyword,
+        (m) => m.kind === compiler.SyntaxKind.AbstractKeyword,
       );
       if (isAbstract) return;
 

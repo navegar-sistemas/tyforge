@@ -74,11 +74,24 @@ cli.getPositionalArgs();           // string[]
 
 ### ToolParse
 
-Leitura de datas ISO 8601 em seus vários formatos, usada pelos TypeFields de data. Os métodos ficam em `ToolParse.dateISO8601`.
+Leitura de datas ISO 8601 em seus vários formatos, usada pelos TypeFields de data. Os métodos ficam em `ToolParse.dateISO8601` e devolvem um `Result`. Uma data ISO com um dia que não existe no mês, como `2026-02-30`, é recusada.
 
 ### ToolFormattingDateISO8601
 
 Formatação de `Date` em strings ISO 8601. `formatDateTimeUTC()` usa UTC; `formatDateTime()`, `formatDate()`, `formatDateTimeCompact()` e `formatDateTimeCompactWithT()` usam UTC-3; `formatDateCompact()` usa a data UTC.
+
+### ToolCompilerLoader
+
+Carrega a API do compilador do TypeScript do projeto, para ferramentas que leem código. Usa o `typescript` 5 ou 6 ou, em projetos com o TypeScript 7, que não traz mais essa API, o `@typescript/typescript6`. É usado pelo `tyforge-catalog` e pelo `tyforge-guard`.
+
+```typescript
+import { ToolCompilerLoader } from "tyforge/tools/compiler-loader";
+
+const compiler = await new ToolCompilerLoader().load();
+if (!compiler.success) console.error(compiler.error.detail); // diz o que instalar
+```
+
+Disponível via subpath `tyforge/tools/compiler-loader` (Node.js only).
 
 ### ToolHeaderSecurity
 

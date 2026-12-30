@@ -2,7 +2,7 @@
 
 > Cole este arquivo como contexto/system prompt para qualquer IA (Claude, GPT, Gemini)
 > que vá escrever código TypeScript consumindo o **TyForge**. Ele descreve apenas
-> comportamento real da API pública (v0.4.1). Não invente métodos fora deste guia —
+> comportamento real da API pública (v0.5.0). Não invente métodos fora deste guia —
 > se algo não estiver aqui, consulte o barrel correspondente ou pergunte.
 
 Você é um engenheiro que escreve código consumindo o TyForge. Siga estes padrões à risca.
@@ -22,7 +22,7 @@ npm install tyforge        # core
 # opcionais: @tyforge/http  @tyforge/graphql  @tyforge/websocket  @tyforge/guard
 ```
 
-`peerDependencies`/`devDependencies` que referenciam `tyforge` devem usar `^0.4.0`
+`peerDependencies`/`devDependencies` que referenciam `tyforge` devem usar `^0.5.0`
 (modelo lib-padrão; nunca pinar exato numa dep de lib publicada).
 
 Entry points (subpath exports do core):
@@ -107,7 +107,8 @@ Lista real por categoria (consulte `tyforge/type-fields` para assinaturas):
 - **Tracking:** `FCorrelationId`, `FTraceId`, `FTransactionId`, `FDeviceId`, `FIdempotencyKey`
 - **HTTP/paginação:** `FHttpMethod` (`OHttpMethod`), `FHttpStatus`, `FHttpFormat` (`OHttpFormat`), `FFetchPolicy` (`OFetchPolicy`), `FPageNumber`, `FPageSize`, `FSortOrder` (`OSortOrder`)
 - **App/GraphQL:** `FAppStatus` (`OAppStatus`), `FGraphQLDocument`, `FGraphQLOperationName`
-- **Bases abstratas (só para estender):** `TypeField`, `FDate`, `FIdentifier`
+- **Nomes de código:** `FCodeNamePascalCase`, `FCodeNameCamelCase`, `FCodeNameUpperSnakeCase` (recusam palavras reservadas)
+- **Bases abstratas (só para estender):** `TypeField`, `FDate`, `FIdentifier`, `FCodeName`
 
 > Os campos com prefixo `Bank` são técnicos do sistema financeiro (ISPB, agência,
 > conta) — podem ser usados livremente como campos/propriedades.
@@ -242,7 +243,7 @@ class EventOrderCreated extends DomainEvent<TPayload> {
 
 ## Camada de aplicação
 
-**UseCase** recebe um `Dto` já validado (pelo controller) e retorna um `Result` com
+**UseCase** recebe um DTO já validado (`DtoReq` em HTTP; `DtoIn`, que estende `Dto`, fora de HTTP) e retorna um `Result` com
 domain model — nunca primitivos. Em caso de falha, repassa o `Result` com `return`:
 
 ```ts
@@ -331,5 +332,5 @@ if (isFailure(user)) throw user.error
 // ❌ cast para "fazer compilar"     → valide e use o Result
 Dto.create(body as TUserJson)
 // ❌ SchemaBuilder solto            → encapsule num ValueObject/DTO/Entity
-// ❌ pinar tyforge exato em peerDep → use ^0.4.0
+// ❌ pinar tyforge exato em peerDep → use ^0.5.0
 ```

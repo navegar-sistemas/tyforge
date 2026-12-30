@@ -13,6 +13,12 @@ O TyForge inclui um linter de padrões, publicado como `@tyforge/guard` e com c�
 npm install --save-dev @tyforge/guard typescript
 ```
 
+As regras AST usam a API do compilador, que o `typescript` 7 não traz mais. Em projetos com TypeScript 7 ou mais novo, instale também `@typescript/typescript6`:
+
+```bash
+npm install --save-dev @typescript/typescript6
+```
+
 O executável se chama `tyforge-guard`. O pacote é só uma CLI: as classes descritas abaixo são internas e não são exportadas.
 
 ## Arquitetura

@@ -132,5 +132,6 @@ Quem chama checa o `Result` e repassa a falha com `return`, até a borda da apli
 ## Próximos passos
 
 - [Tipos de Exceção](/guia/exceptions/tipos) — catálogo completo com factory methods
+- [Exceptions do projeto](/guia/exceptions/projeto) — como criar uma exception própria
 - [Result Pattern](/guia/result/visao-geral) — como tratar e compor falhas
 - [Flexibilizações e ADR](/guia/flexibilizacoes) — como registrar um desvio do padrão

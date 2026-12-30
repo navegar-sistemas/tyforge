@@ -8,7 +8,7 @@ sidebar_position: 1
 **Type Fields** são Value Objects validados que encapsulam valores primitivos com regras de validação embutidas. Cada TypeField garante, no momento da criação, que o valor armazenado respeita suas restrições — eliminando a necessidade de validações manuais dispersas pelo código.
 
 :::tip Zero Boilerplate
-TyForge inclui TypeFields prontos para padrões comuns: strings, emails, moeda (com aritmética), bancário, autenticação. A filosofia é: instalar, importar, usar — sem código de validação customizado. Se um padrão é recorrente, ele pertence ao TyForge.
+TyForge inclui TypeFields prontos para padrões comuns: strings, emails, moeda (com aritmética), bancário, autenticação. A filosofia é: instalar, importar, usar — sem código de validação customizado. Se um formato é recorrente em projetos de qualquer área, ele pertence ao TyForge. Um campo que só existe no seu negócio, como o status de um pedido, fica no projeto: veja [TypeFields do projeto](/guia/type-fields/projeto).
 :::
 
 :::info Locale-aware
@@ -191,6 +191,8 @@ protected static resolveEnum<E extends Record<string, string | number>>(
 
 ## Exemplo: criando um TypeField customizado
 
+O exemplo é didático: o TyForge já traz o `FDocumentCpf`. Para saber onde criar o campo e como definir só outros limites, veja [TypeFields do projeto](/guia/type-fields/projeto).
+
 ```typescript
 import { TypeField, TValidationLevel } from "tyforge";
 import { ITypeFieldConfig } from "tyforge";
@@ -290,4 +292,7 @@ export class FCpf extends TypeField<TCpf, TCpfFormatted> {
 - [PIX](/guia/type-fields/pix) — FPixKey, FPixKeyType
 - [Segurança](/guia/type-fields/seguranca) — FApiKey, FBearer, FSignature, FPublicKeyPem, FCertificateThumbprint, FHashAlgorithm, FTotpCode, FTotpSecret, FTransactionPassword
 - [Enums](/guia/type-fields/enums) — FPersonType, FGender, FMaritalStatus, FTransactionStatus, FAppStatus, FHttpStatus, FHttpMethod, FHttpFormat, FFetchPolicy, FSortOrder, FStateCode
+- [Nomes de código](/guia/type-fields/codigo) — FCodeNamePascalCase, FCodeNameCamelCase, FCodeNameUpperSnakeCase
 - [Outros](/guia/type-fields/outros) — FBoolean, FJson, FUrlFull, FUrlOrigin, FUrlDns, FUrlPath, FUrlQuery, FGraphQLDocument, FGraphQLOperationName
+- [TypeFields do projeto](/guia/type-fields/projeto) — onde criar um campo próprio e como definir outros limites
+- [Catálogo](/guia/type-fields/catalogo) — JSON com todos os TypeFields, inclusive os do projeto

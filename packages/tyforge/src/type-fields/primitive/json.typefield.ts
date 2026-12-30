@@ -102,11 +102,11 @@ export class FJson extends TypeField<TJson, TJsonFormatted> {
   }
 
   override getDescription(): string {
-    return `Objeto JSON com ${Object.keys(this._value).length} propriedades`;
+    return "Objeto JSON com chaves de texto.";
   }
 
   override getShortDescription(): string {
-    return `JSON(${Object.keys(this._value).length} props)`;
+    return "Objeto JSON";
   }
 
   override formatted(): string {

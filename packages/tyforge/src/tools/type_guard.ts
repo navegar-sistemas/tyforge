@@ -175,8 +175,7 @@ export class TypeGuard {
         ),
       );
     }
-    const [, decimals] = value.toString().split(".");
-    if ((decimals?.length ?? 0) > decimalPrecision) {
+    if (TypeGuard.countDecimals(value) > decimalPrecision) {
       return err(
         ExceptionValidation.create(
           fieldPath,
@@ -185,6 +184,14 @@ export class TypeGuard {
       );
     }
     return OK_TRUE;
+  }
+
+  // Small numbers are written with an exponent: 1.5e-7 has 8 decimal places.
+  static countDecimals(value: number): number {
+    if (Number.isInteger(value)) return 0;
+    const [mantissa, exponent = "0"] = value.toString().split("e");
+    const [, fraction = ""] = mantissa.split(".");
+    return Math.max(0, fraction.length - Number(exponent));
   }
 
   static isInteger(

@@ -43,7 +43,7 @@ O TyForge segue o **modelo lib-padrão**: o `package.json` publicado usa ranges 
     "uuid": "^13.0.2"
   },
   "peerDependencies": {
-    "tyforge": "^0.4.0"
+    "tyforge": "^0.5.0"
   },
   "devDependencies": {
     "typescript": "6.0.2"
@@ -95,7 +95,7 @@ O TyForge é organizado em pacotes independentes:
 
 ### Versionamento independente
 
-Cada pacote tem seu próprio `package.json` e segue versionamento independente. O pacote core (`tyforge`) pode estar na versão `0.4.1` enquanto `@tyforge/http` está na `0.1.21`.
+Cada pacote tem seu próprio `package.json` e segue versionamento independente. O pacote core (`tyforge`) pode estar na versão `0.5.0` enquanto `@tyforge/http` está na `0.1.22`.
 
 ### peerDependencies com range
 
@@ -104,12 +104,12 @@ Os clientes (`@tyforge/http`, `@tyforge/graphql` e `@tyforge/websocket`) declara
 ```json
 {
   "peerDependencies": {
-    "tyforge": "^0.4.0"
+    "tyforge": "^0.5.0"
   }
 }
 ```
 
-Isso permite que o consumidor use qualquer versão compatível do core. O `@tyforge/guard` não tem essa dependência: a única `peerDependency` dele é o `typescript`.
+Isso permite que o consumidor use qualquer versão compatível do core. O `@tyforge/guard` não tem essa dependência: as `peerDependencies` dele são o `typescript` e, opcional, o `@typescript/typescript6`, para projetos com TypeScript 7 ou mais novo.
 
 ## Regras
 
